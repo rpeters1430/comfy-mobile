@@ -31,6 +31,7 @@ if __package__:
     from .settings_check import LABELS, SPEED, family
     from . import lora_info, lora_suggest
     from .recipes import RecipeError, RecipeSync, build_graph, check_image, image_query
+    from . import workflow_reading
 else:
     from adviser import Adviser, fingerprint, targets as adviser_targets
     from research import extract_document
@@ -52,6 +53,7 @@ else:
     from settings_check import LABELS, SPEED, family
     import lora_info, lora_suggest
     from recipes import RecipeError, RecipeSync, build_graph, check_image, image_query
+    import workflow_reading
 
 COMFY = os.getenv('COMFYUI_URL','http://host.docker.internal:8188').rstrip('/')
 TOKEN = os.getenv('STUDIO_TOKEN','')
@@ -408,14 +410,20 @@ async def validate_workflow(workflow_id: str, authorization: str | None = Header
     except (ValueError, OSError, json.JSONDecodeError) as exc:
         raise HTTPException(400, str(exc)) from exc
     info = await get_object_info()
-    if isinstance(graph.get('nodes'), list):
+    ui = graph if isinstance(graph.get('nodes'), list) else None
+    if ui is not None:
         try:
-            graph = convert_ui(graph, info)
+            graph = convert_ui(ui, info)
         except ConversionError as exc:
-            return {'format': 'ui', 'runnable': False, 'errors': [str(exc)], 'warnings': []}
-    return {**inspect_workflow(graph, info), 'controls': find_controls(graph, info), 'caption_review': capability(graph, info),
-            'trigger_words': trigger_target(graph, info) is not None,
-            'characters': characters.support(graph, info)}
+            errors = [str(exc)]
+            return {'format': 'ui', 'runnable': False, 'errors': errors, 'warnings': [],
+                    'hints': workflow_reading.hints(errors)}
+    check = inspect_workflow(graph, info)
+    controls = find_controls(graph, info)
+    extras = {'caption_review': capability(graph, info), 'trigger_words': trigger_target(graph, info) is not None,
+              'characters': characters.support(graph, info)}
+    return {**check, 'controls': controls, **extras, 'hints': workflow_reading.hints(check.get('errors')),
+            'reading': workflow_reading.describe(ui, graph, controls, info, extras)}
 
 
 @app.get('/api/comfy/workflows/discovery')

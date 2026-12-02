@@ -57,7 +57,7 @@ const output = {status:'success',completed:true,errors:[],outputs:[{node:'9',kin
    else if (p === '/api/queue/'+jobId+'/next') {moved=true;data={moved:true,id:jobId};}
    else if (p === '/api/library/jobs/bulk') {bulk.push(req.postDataJSON());data={changed:1};}
    else if (p === '/api/library/jobs/'+jobId+'/favorite') {library.favorite=req.postDataJSON().favorite;data={favorite:library.favorite};}
-   else if (/^\/api\/workflows\/.+\/validate$/.test(p)) { if (delayValidation) await new Promise(r=>setTimeout(r,150)); data={runnable:true,controls,caption_review:{supported:true}}; }
+   else if (/^\/api\/workflows\/.+\/validate$/.test(p)) { if (delayValidation) await new Promise(r=>setTimeout(r,150)); data={runnable:true,controls,caption_review:{supported:true},reading:[{label:'Prompt',text:'Your typed prompt goes into \'Your prompt\' (guessed).',level:'info'},{label:'Negative',text:'No single negative prompt text found.',level:'warn'}]}; }
    else if (p === '/api/presets' && method==='GET') data={items:presets};
    else if (p === '/api/presets' && method==='POST') {const body=req.postDataJSON();data={...body,id:'preset-1'};presets=[data];}
    else if (p === '/api/presets/preset-1/validate') data={valid:!stale,errors:stale?['Model was removed']:[],preset:presets[0]};
@@ -94,6 +94,7 @@ const output = {status:'success',completed:true,errors:[],outputs:[{node:'9',kin
   await page.waitForFunction(()=>document.querySelector('#review-before').disabled===false);
   delayValidation = true;
   assert.equal(await page.evaluate(async()=>{const wf=catalog.workflows[0];const loading=selectWorkflow(wf);await refresh();await loading;return controlsReady;}),true);
+  assert.equal(await page.locator('#reading li').count(),2);assert.equal(await page.locator('#reading-summary').textContent(),'1 thing to check');assert.equal(await page.locator('#reading-box').evaluate(e=>e.open),true);
   delayValidation = false;
   await page.locator('#adviser-box > summary').click();
   await page.locator('#adviser-config > summary').click();

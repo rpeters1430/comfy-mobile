@@ -6,12 +6,17 @@ controls, and plumbing fields (seeds, file paths, URLs, devices) are never offer
 import math
 import re
 
+try:
+    from app.workflow_markers import MARK, role as marker_role
+except ImportError:  # flat imports inside the Docker image
+    from workflow_markers import MARK, role as marker_role
+
 # Seeds follow the phone's seed box; file names, folders and addresses stay as the workflow author set them.
 SKIP_FIELD = re.compile(r"(^|_)(seed|noise_seed|control_after_generate|url|host|port|path|dir|directory|folder|"
                         r"filename|prefix|device|api_key|token)(_|$)", re.I)
 SKIP_CLASSES = {"LoadImage", "LoadImageMask", "SaveImage", "PreviewImage", "PreviewAny"}
-# A node titled with this marker is pinned to the top of the phone's settings list.
-PIN = "📱"
+# A node titled with this marker is pinned to the top of the phone's settings list (`📱 Hide` hides it instead).
+PIN = MARK
 MAX_TEXT = 10000
 MAX_OPTIONS = 2000
 
@@ -84,6 +89,8 @@ def find(graph: dict, object_info: dict, owned: set) -> list:
     for node_id, node in graph.items():
         class_type = node.get("class_type")
         if class_type in SKIP_CLASSES or node_id.startswith("mobile_"):
+            continue
+        if marker_role((node.get("_meta") or {}).get("title")) == "hide":
             continue
         fields = []
         for name, value in node.get("inputs", {}).items():
