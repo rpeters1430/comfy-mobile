@@ -517,6 +517,11 @@ details.controls summary small {
   white-space: nowrap;
 }
 details.controls details { border-top: 1px solid var(--md-outline-variant); }
+/* How the app reads a workflow */
+.reading { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; font: var(--type-body-m); }
+.reading li { color: var(--md-on-surface); }
+.reading li b { font: var(--type-label-l); color: var(--md-on-surface-variant); margin-right: 6px; }
+.reading li.warn b, .reading li.error b { color: var(--md-error); }
 .lora {
   border-top: 1px solid var(--md-outline-variant);
   padding-top: 12px;

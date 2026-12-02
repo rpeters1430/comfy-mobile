@@ -153,8 +153,21 @@ async function explain(wf, button) {
   note.textContent = 'Checking…';
   try {
     const r = await api('/workflows/' + encodeURIComponent(wf.id).replace(/%2F/g, '/') + '/validate');
-    note.textContent = [...(r.errors || []), ...(r.warnings || [])].join('\n') || 'No details available.';
+    const hints = (r.hints || []).map(h => 'Fix: ' + h);
+    note.textContent = [...(r.errors || []), ...(r.warnings || []), ...hints].join('\n') || 'No details available.';
   } catch (e) { note.textContent = e.message; }
+}
+
+// What the server says it took as the prompt, photo, caption, negative…, so a workflow change on the PC that the
+// phone reads differently is visible here and fixed with a 📱 title in ComfyUI.
+function renderReading(lines) {
+  const items = Array.isArray(lines) ? lines.filter(l => l && typeof l.text === 'string') : [];
+  $('reading-box').classList.toggle('hide', !items.length);
+  const attention = items.filter(l => l.level === 'warn' || l.level === 'error').length;
+  $('reading-summary').textContent = attention ? `${attention} thing${attention > 1 ? 's' : ''} to check` : '';
+  if (attention) $('reading-box').open = true;
+  $('reading').replaceChildren(...items.map(l => el('li', { class: l.level || 'ok' },
+    el('b', {}, (l.label || '') + (l.level === 'warn' || l.level === 'error' ? ' (check)' : '')), l.text)));
 }
 
 function renderWorkflows() {
@@ -689,6 +702,8 @@ async function loadControls(wf, restored = null) {
   $('controls-box').classList.remove('hide');
   $('controls-box').open = true;
   $('controls').replaceChildren();
+  $('reading-box').classList.add('hide');
+  $('reading-box').open = false;
   $('controls-summary').textContent = 'Loading…';
   $('controls-state').textContent = 'Loading model and sampler options…';
   $('controls-retry').classList.add('hide');
@@ -697,7 +712,8 @@ async function loadControls(wf, restored = null) {
   try {
     const validation = await api('/workflows/' + encodeURIComponent(wf.id).replace(/%2F/g, '/') + '/validate');
     if (selected !== wf) return;
-    if (!validation.runnable) throw Error((validation.errors || []).join('; ') || 'Workflow is unavailable');
+    if (!validation.runnable) throw Error([...(validation.errors || []), ...(validation.hints || []).map(h => 'Fix: ' + h)].join('; ') || 'Workflow is unavailable');
+    renderReading(validation.reading);
     captionCapability = validation.caption_review;
     canAddTriggers = !!validation.trigger_words;
     characterSupport = validation.characters?.supported ? validation.characters : null;
