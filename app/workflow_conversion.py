@@ -46,8 +46,9 @@ FRONTEND_WIDGETS = {
     "Power Puter (rgthree)": ("outputs", "code"),
     "TriggerWord Toggle (LoraManager)": ("toggle_trigger_words", "orinalMessage"),
 }
-# Nodes whose extra saved values only show the last result (rgthree's comparer saves its A/B slider state).
-DISPLAY_WIDGETS = {"ShowText|pysssss", "Image Comparer (rgthree)"}
+# Nodes whose extra saved values only show the last result (rgthree's comparer saves its A/B slider state,
+# the WD14 tagger its last tags).
+DISPLAY_WIDGETS = {"ShowText|pysssss", "Image Comparer (rgthree)", "WD14Tagger|pysssss"}
 UPLOAD_OPTIONS = ("image_upload", "video_upload", "audio_upload")
 # Canvas-only nodes that ComfyUI's frontend leaves out of the prompt (LiteGraph `isVirtualNode`). rgthree's group and
 # node togglers only change other nodes' saved modes, which the converter already reads.
