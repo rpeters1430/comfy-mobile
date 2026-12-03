@@ -1,6 +1,6 @@
 services:
   image-studio-mobile:
-    image: ghcr.io/rpeters1430/comfy-mobile:latest@sha256:b360efeb93668592ac75baa0d67d563bf85ce31d2083aacaae73d357043a7185
+    image: ghcr.io/rpeters1430/comfy-mobile:latest@sha256:a690faec116afdb081ef9b62794a14a7d8d6c413054fd27b345365e9b48456f1
     pull_policy: always
     container_name: image-studio-mobile
     restart: unless-stopped
