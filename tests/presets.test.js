@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  STYLE_PRESETS, STYLE_TAIL, ASPECTS, WALLPAPER_PRESETS, DESKTOP_PRESETS, SCREEN_PRESETS, CINEMATIC_SUFFIX, styledPrompt, cinematicOn, aspectSize, presetAspect, upscaleWorthIt, renderAspect, cropAspect
+  STYLE_PRESETS, STYLE_TAIL, ASPECTS, WALLPAPER_GROUPS, WALLPAPER_PRESETS, DESKTOP_PRESETS, SCREEN_PRESETS, CINEMATIC_SUFFIX, styledPrompt, cinematicOn, aspectSize, presetAspect, upscaleWorthIt, renderAspect, cropAspect, wholeAspect
 } = require('../app/static/presets.js');
 
 test('styledPrompt sends the prompt as written without a style', () => {
@@ -96,4 +96,28 @@ test('video sizes follow resolution and orientation', () => {
   assert.deepEqual(videoSize('480p', 'square'), { width: 480, height: 480 });
   assert.deepEqual(videoShape({ width: 1280, height: 720 }), { res: '720p', orient: 'landscape' });
   assert.equal(videoSize('4k', 'landscape'), null);
+});
+
+test('phone presets cover recent Pixel and Galaxy screens, each in a known brand group', () => {
+  const groups = new Set(WALLPAPER_GROUPS.map(g => g.id));
+  for (const p of WALLPAPER_PRESETS) assert.ok(groups.has(p.group), `${p.id} group`);
+  const native = id => WALLPAPER_PRESETS.find(p => p.id === id).native;
+  assert.deepEqual(native('samsung-native'), { width: 1080, height: 2340 });
+  assert.deepEqual(native('galaxy-ultra'), { width: 1440, height: 3120 });
+  assert.equal(new Set(WALLPAPER_PRESETS.map(p => p.id)).size, WALLPAPER_PRESETS.length);
+  // The server fits to at most 4096 a side.
+  for (const p of SCREEN_PRESETS.filter(p => p.native)) assert.ok(Math.max(p.native.width, p.native.height) <= 4096, p.id);
+});
+
+test('Cinematic is offered on every Pixel phone preset except the near-square Fold, and on no other brand', () => {
+  for (const p of WALLPAPER_PRESETS) assert.equal(!!p.cinematic, p.group === 'pixel' && p.id !== 'pixel-fold', p.id);
+});
+
+test('wholeAspect gives the server a whole-number crop for any preset shape, 9:16 included', () => {
+  assert.deepEqual(wholeAspect('9:16'), [9, 16]);
+  assert.deepEqual(wholeAspect('9:19.5'), [18, 39]);
+  for (const p of WALLPAPER_PRESETS.filter(p => p.aspect)) {
+    const [a, b] = wholeAspect(p.aspect);
+    assert.ok(a >= 1 && b <= 100 && a / b >= 0.25, p.id);
+  }
 });

@@ -9,7 +9,7 @@ const jobId = '0f8d2a4c-1111-4222-8333-944455556666';
 const imageName = 'mobile_' + 'a'.repeat(32) + '.png';
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64');
 const controls = {models:[{node:'3',field:'ckpt_name',value:'base',options:['base','alternate']}],loras:[],samplers:[{node:'7',role:'base',values:{steps:30,cfg:7,sampler_name:'euler',scheduler:'normal'}}],captions:[],
- lora_options:[],upscale_options:[],sampler_options:['euler','dpmpp_2m'],scheduler_options:['normal'],can_add_lora:false,size:null,
+ lora_options:[],upscale_options:[],sampler_options:['euler','dpmpp_2m'],scheduler_options:['normal'],can_add_lora:false,size:null,can_fit:true,can_crop:true,
  negative_prompt:{node:'4',default:'blurry'}};
 const workflows = [{id:'edit.json',name:'Photo_Edit',runnable:true,image_inputs:1,takes_prompt:false,node_types:['LoadImage']},
  {id:'text.json',name:'Text_Image',runnable:true,image_inputs:0,takes_prompt:true,node_types:['KSampler']}];
@@ -96,6 +96,14 @@ const output = {status:'success',completed:true,errors:[],outputs:[{node:'9',kin
   assert.equal(await page.evaluate(async()=>{const wf=catalog.workflows[0];const loading=selectWorkflow(wf);await refresh();await loading;return controlsReady;}),true);
   assert.equal(await page.locator('#reading li').count(),2);assert.equal(await page.locator('#reading-summary').textContent(),'1 thing to check');assert.equal(await page.locator('#reading-box').evaluate(e=>e.open),true);
   delayValidation = false;
+  // A workflow that sets its own render size still offers phone wallpapers, fitted after rendering.
+  await page.getByRole('button',{name:'Galaxy S+ / Ultra (1440×3120)'}).click();
+  assert.deepEqual(await page.evaluate(()=>controlsPayload(choices).fit),{width:1440,height:3120});
+  await page.getByRole('button',{name:'Any Pixel (20:9)'}).click();
+  assert.deepEqual(await page.evaluate(()=>controlsPayload(choices).fit),{aspect:[9,20]});
+  assert.equal(await page.locator('#controls').getByRole('button',{name:'🎞️ Cinematic-ready'}).isVisible(),true);
+  await page.getByRole('button',{name:'Workflow size'}).click();
+  assert.equal(await page.evaluate(()=>'fit' in controlsPayload(choices)),false);
   await page.locator('#adviser-box > summary').click();
   await page.locator('#adviser-config > summary').click();
   await page.waitForFunction(()=>document.querySelector('#ai-model').value==='local');

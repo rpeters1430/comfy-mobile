@@ -22,18 +22,32 @@ function styledPrompt(text, style, cinematic) {
 
 const ASPECTS = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '9:16', '16:9', '16:10', '21:9'];
 
+// Phone screens by brand, newest models first. `group` heads each row on the phone; ids are stored in saved
+// settings, so keep an id when its label or size is updated. Exact sizes are the screens' native pixels.
+const WALLPAPER_GROUPS = [
+  { id: 'pixel', label: '📱 Google Pixel' },
+  { id: 'galaxy', label: '🌌 Samsung Galaxy' },
+  { id: 'iphone', label: '🍏 iPhone' },
+  { id: 'other', label: '📐 Other phones' },
+];
+
 const WALLPAPER_PRESETS = [
-  { id: 'iphone', label: '🍏 iPhone (19.5:9)', aspect: '9:19.5', native: null, desc: 'Model-tuned for iPhone 13–16 Pro/Max' },
-  { id: 'pixel', label: '📱 Pixel (20:9)', aspect: '9:20', native: null, cinematic: true, desc: 'Model-tuned for Google Pixel 6–9 / Pro' },
-  { id: 'samsung', label: '🌌 Galaxy (19.5:9)', aspect: '9:19.5', native: null, desc: 'Model-tuned for Galaxy S22–S25' },
-  { id: 'story', label: '🎬 Story (9:16)', aspect: '9:16', native: null, desc: 'Model-tuned 9:16 vertical canvas' },
-  { id: 'pixel-native', label: '📱 Pixel Native (1080×2400)', aspect: null, native: { width: 1080, height: 2400 }, cinematic: true, desc: 'Exact screen resolution for Pixel 7/8/9' },
-  { id: 'pixel10', label: '📱 Pixel 10 (1080×2424)', aspect: null, native: { width: 1080, height: 2424 }, cinematic: true, desc: 'Pixel 10 exact screen resolution' },
-  { id: 'pixel10-pro', label: '📱 Pixel 10 Pro (1280×2856)', aspect: null, native: { width: 1280, height: 2856 }, cinematic: true, desc: 'Pixel 10 Pro exact screen resolution' },
-  { id: 'pixel10-pro-xl', label: '📱 Pixel 10 Pro XL (1344×2992)', aspect: null, native: { width: 1344, height: 2992 }, cinematic: true, desc: 'Pixel 10 Pro XL exact screen resolution' },
-  { id: 'iphone-native', label: '🍏 iPhone Native (1176×2552)', aspect: null, native: { width: 1176, height: 2552 }, desc: 'Exact screen resolution for iPhone 15/16 Pro' },
-  { id: 'samsung-native', label: '🌌 Galaxy Native (1080×2344)', aspect: null, native: { width: 1080, height: 2344 }, desc: 'Exact screen resolution for Galaxy S23/S24' },
-  { id: 'qhd-native', label: '📱 QHD 1440p (1440×2560)', aspect: null, native: { width: 1440, height: 2560 }, desc: 'Crisp Quad HD 16:9 vertical' },
+  { id: 'pixel10', group: 'pixel', label: 'Pixel 9 / 10 (1080×2424)', aspect: null, native: { width: 1080, height: 2424 }, cinematic: true, desc: 'Exact screen of the Pixel 9, 9a, 10 and 10a' },
+  { id: 'pixel10-pro', group: 'pixel', label: 'Pixel 9 Pro / 10 Pro (1280×2856)', aspect: null, native: { width: 1280, height: 2856 }, cinematic: true, desc: 'Exact screen of the Pixel 9 Pro and 10 Pro' },
+  { id: 'pixel10-pro-xl', group: 'pixel', label: 'Pixel 9 / 10 Pro XL (1344×2992)', aspect: null, native: { width: 1344, height: 2992 }, cinematic: true, desc: 'Exact screen of the Pixel 9 Pro XL, 10 Pro XL and 8 Pro' },
+  { id: 'pixel-fold', group: 'pixel', label: 'Pixel Pro Fold inner (2076×2152)', aspect: null, native: { width: 2076, height: 2152 }, desc: 'Exact inner screen of the Pixel 9 Pro Fold and 10 Pro Fold' },
+  { id: 'pixel-native', group: 'pixel', label: 'Pixel 8 / 7 (1080×2400)', aspect: null, native: { width: 1080, height: 2400 }, cinematic: true, desc: 'Exact screen of the Pixel 8, 8a and 7' },
+  { id: 'pixel', group: 'pixel', label: 'Any Pixel (20:9)', aspect: '9:20', native: null, cinematic: true, desc: 'Pixel 20:9 shape at the model’s own resolution' },
+  { id: 'samsung-native', group: 'galaxy', label: 'Galaxy S24 / S25 / S26 (1080×2340)', aspect: null, native: { width: 1080, height: 2340 }, desc: 'Exact screen of the Galaxy S24, S25, S26 and A55/A56' },
+  { id: 'galaxy-ultra', group: 'galaxy', label: 'Galaxy S+ / Ultra (1440×3120)', aspect: null, native: { width: 1440, height: 3120 }, desc: 'Exact screen of the Galaxy S24–S26 Plus, Ultra and S25 Edge' },
+  { id: 'galaxy-fold', group: 'galaxy', label: 'Galaxy Z Fold7 inner (1968×2184)', aspect: null, native: { width: 1968, height: 2184 }, desc: 'Exact inner screen of the Galaxy Z Fold7' },
+  { id: 'galaxy-flip', group: 'galaxy', label: 'Galaxy Z Flip7 (1080×2520)', aspect: null, native: { width: 1080, height: 2520 }, desc: 'Exact main screen of the Galaxy Z Flip7' },
+  { id: 'samsung', group: 'galaxy', label: 'Any Galaxy (19.5:9)', aspect: '9:19.5', native: null, desc: 'Galaxy 19.5:9 shape at the model’s own resolution' },
+  { id: 'iphone-native', group: 'iphone', label: 'iPhone 16 Pro / 17 (1206×2622)', aspect: null, native: { width: 1206, height: 2622 }, desc: 'Exact screen of the iPhone 16 Pro, 17 and 17 Pro' },
+  { id: 'iphone-max', group: 'iphone', label: 'iPhone Pro Max (1320×2868)', aspect: null, native: { width: 1320, height: 2868 }, desc: 'Exact screen of the iPhone 16 Pro Max and 17 Pro Max' },
+  { id: 'iphone', group: 'iphone', label: 'Any iPhone (19.5:9)', aspect: '9:19.5', native: null, desc: 'iPhone 19.5:9 shape at the model’s own resolution' },
+  { id: 'qhd-native', group: 'other', label: 'QHD (1440×2560)', aspect: null, native: { width: 1440, height: 2560 }, desc: 'Quad HD 16:9 vertical' },
+  { id: 'story', group: 'other', label: 'Story (9:16)', aspect: '9:16', native: null, desc: '9:16 vertical canvas at the model’s own resolution' },
 ];
 
 const DESKTOP_PRESETS = [
@@ -89,7 +103,11 @@ function renderAspect(aspect, cinematic = false) {
 // The server crops each saved image at its own size (a hires pass saves larger than the render), so the
 // phone sends only the shape, in whole numbers: 9:19.5 -> [18, 39].
 function cropAspect(aspect) {
-  if (renderAspect(aspect) === aspect) return null;
+  return renderAspect(aspect) === aspect ? null : wholeAspect(aspect);
+}
+
+// An aspect in whole numbers of at most 100, the form the server's crop takes.
+function wholeAspect(aspect) {
   let [a, b] = aspect.split(':').map(Number);
   while (!(Number.isInteger(a) && Number.isInteger(b)) && b < 100) { a *= 2; b *= 2; }
   return [Math.round(a), Math.round(b)];
@@ -111,5 +129,5 @@ function videoShape(size) {
 const VIDEO_QUALITY = [{ id: 'fast', label: 'Fast', megapixels: 0.35 }, { id: 'standard', label: 'Standard', megapixels: null }, { id: 'high', label: 'High', megapixels: 0.8 }];
 
 if (typeof module !== 'undefined') {
-  module.exports = { STYLE_PRESETS, STYLE_TAIL, ASPECTS, WALLPAPER_PRESETS, DESKTOP_PRESETS, SCREEN_PRESETS, CINEMATIC_SUFFIX, styledPrompt, cinematicOn, aspectSize, presetAspect, upscaleWorthIt, renderAspect, cropAspect, VIDEO_RESOLUTIONS, videoSize, videoShape, VIDEO_QUALITY };
+  module.exports = { STYLE_PRESETS, STYLE_TAIL, ASPECTS, WALLPAPER_GROUPS, WALLPAPER_PRESETS, DESKTOP_PRESETS, SCREEN_PRESETS, CINEMATIC_SUFFIX, styledPrompt, cinematicOn, aspectSize, presetAspect, upscaleWorthIt, renderAspect, cropAspect, wholeAspect, VIDEO_RESOLUTIONS, videoSize, videoShape, VIDEO_QUALITY };
 }
