@@ -449,6 +449,20 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(result["1"]["inputs"], {"image": "a.png"})
         self.assertEqual(result["2"]["inputs"], {"text": ["4", 0]})
 
+    def test_wd14_tagger_last_tags_ignored(self):
+        schema = {"WD14Tagger|pysssss": {"input": {"required": {
+            "image": ["IMAGE"], "model": [["wd-vit-tagger-v3"], {}], "threshold": ["FLOAT", {}],
+            "character_threshold": ["FLOAT", {}], "replace_underscore": ["BOOLEAN", {}],
+            "trailing_comma": ["BOOLEAN", {}], "exclude_tags": ["STRING", {}]}}}}
+        schema["Source"] = {"input": {"required": {}}, "output": ["IMAGE"]}
+        graph = {"nodes": [{"id": 1, "type": "Source", "inputs": []},
+                           {"id": 16, "type": "WD14Tagger|pysssss", "inputs": [{"name": "image", "link": 2}],
+                            "widgets_values": ["wd-vit-tagger-v3", 0.48, 0.85, True, False, "3d", "1girl, solo"]}],
+                 "links": [[2, 1, 0, 16, 0, "IMAGE"]]}
+        self.assertEqual(convert_ui(graph, schema)["16"]["inputs"], {
+            "image": ["1", 0], "model": "wd-vit-tagger-v3", "threshold": 0.48, "character_threshold": 0.85,
+            "replace_underscore": True, "trailing_comma": False, "exclude_tags": "3d"})
+
     def test_power_lora_loader_rows(self):
         schema = {"Power Lora Loader (rgthree)": {"input": {"required": {}, "optional": {"model": ["MODEL"], "clip": ["CLIP"]}}}}
         row = {"on": True, "lora": "detail.safetensors", "strength": 0.6}
