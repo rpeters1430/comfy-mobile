@@ -24,6 +24,7 @@ if __package__:
     from .deferred import HELD_ID, DeferredJobs
     from .caption_review import CaptionError, capability, caption_graph, apply_review, append_caption, trigger_target
     from . import characters
+    from . import caption_safety
     from .wake import WakePC, WakeError
     from .push import Push, PushError
     from .progress import ProgressTracker, listen
@@ -45,6 +46,7 @@ else:
     from deferred import HELD_ID, DeferredJobs
     from caption_review import CaptionError, capability, caption_graph, apply_review, append_caption, trigger_target
     import characters
+    import caption_safety
     from wake import WakePC, WakeError
     from push import Push, PushError
     from progress import ProgressTracker, listen
@@ -404,7 +406,7 @@ async def catalog(authorization: str | None = Header(default=None)):
 async def validate_workflow(workflow_id: str, authorization: str | None = Header(default=None)):
     auth(authorization)
     try:
-        graph, _ = load_named_workflow(workflow_id)
+        graph, name = load_named_workflow(workflow_id)
     except (ValueError, OSError, json.JSONDecodeError) as exc:
         raise HTTPException(400, str(exc)) from exc
     info = await get_object_info()
@@ -413,7 +415,12 @@ async def validate_workflow(workflow_id: str, authorization: str | None = Header
             graph = convert_ui(graph, info)
         except ConversionError as exc:
             return {'format': 'ui', 'runnable': False, 'errors': [str(exc)], 'warnings': []}
-    return {**inspect_workflow(graph, info), 'controls': find_controls(graph, info), 'caption_review': capability(graph, info),
+    # The phone starts from safe caption settings; what it changes is sent back and applied on top (prepare_job).
+    safety = caption_safety.safe_defaults(graph, info, name)
+    controls = find_controls(graph, info)
+    for cap in controls['captions']:
+        if safety.get(cap['node']): cap['safety'] = safety[cap['node']]
+    return {**inspect_workflow(graph, info), 'controls': controls, 'caption_review': capability(graph, info),
             'trigger_words': trigger_target(graph, info) is not None,
             'characters': characters.support(graph, info)}
 
@@ -536,6 +543,7 @@ async def prepare_job(job: Job):
             graph = convert_ui(graph, info)
         except ConversionError as exc:
             raise HTTPException(400, {'message': 'Conversion unsupported', 'errors': [str(exc)]}) from exc
+    caption_safety.safe_defaults(graph, info, name)  # same starting point the phone was shown; job.caption overrides it
     validation = inspect_workflow(graph, info)
     if not validation['runnable']:
         raise HTTPException(400, {'message': 'Workflow cannot run', 'errors': validation['errors'], 'warnings': validation['warnings']})
@@ -549,12 +557,16 @@ async def prepare_job(job: Job):
             raise JobError(characters.support(graph, info)['reason'])
         if job.stage == 'caption':
             if job.review: raise CaptionError('Caption preview cannot include approved text')
+            caption_safety.guard(graph, info)  # review shows (and approves) the cleaned caption
             graph = caption_graph(graph, info)
         elif job.review:
+            # Reviewed text was cleaned before it was shown and may have been edited on purpose: used as typed.
             if not job.review.positive.strip(): raise CaptionError('Enter a positive caption')
             graph = apply_review(graph, info, job.review.positive, job.review.negative)
-        elif job.caption_suffix.strip():
-            append_caption(graph, info, job.caption_suffix.strip())
+        else:
+            caption_safety.guard(graph, info)
+            if job.caption_suffix.strip():
+                append_caption(graph, info, job.caption_suffix.strip())
         characters.add_preview(graph, info)  # an approved caption drops the tagger, so nothing to show then
         final_check = inspect_workflow(graph, info)
         if not final_check['runnable']: raise JobError('; '.join(final_check['errors']))
@@ -1380,9 +1392,10 @@ async def validate_preset(preset_id: str, authorization: str | None = Header(def
     try:
         # A preset saved by an older release may no longer fit the Job limits; ValidationError is a ValueError.
         job = Job(**preset['job'])
-        graph, _ = load_named_workflow(job.workflow_id)
+        graph, name = load_named_workflow(job.workflow_id)
         info = await get_object_info(force_refresh=True)
         if isinstance(graph.get('nodes'), list): graph = convert_ui(graph, info)
+        caption_safety.safe_defaults(graph, info, name)
         check = inspect_workflow(graph, info)
         if not check['runnable']: return {'valid': False, 'errors': check['errors']}
         apply_controls(graph, info, job.models, {k: v.model_dump() for k, v in job.loras.items()},

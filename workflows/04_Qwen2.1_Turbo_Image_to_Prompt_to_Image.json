@@ -347,7 +347,7 @@
         {
           "name": "wd14_tags",
           "type": "STRING",
-          "link": 806
+          "link": null
         }
       ],
       "outputs": [
@@ -390,11 +390,11 @@
         "",
         "blurry, low quality, artifacts",
         false,
-        512,
+        400,
         0.5,
         0.9,
-        "Uncensored / Explicit (Abliterated)",
-        true,
+        "SFW only",
+        false,
         true,
         true,
         true,
@@ -464,9 +464,7 @@
           "name": "general_tags",
           "type": "STRING",
           "slot_index": 1,
-          "links": [
-            806
-          ]
+          "links": []
         },
         {
           "name": "rating",
@@ -795,14 +793,6 @@
       502,
       4,
       "FLOAT"
-    ],
-    [
-      806,
-      502,
-      1,
-      501,
-      2,
-      "STRING"
     ]
   ],
   "groups": [],

@@ -758,8 +758,8 @@ async function loadControls(wf, restored = null) {
   for (const cap of controls.captions) {
     const values = { ...cap.values };
     const style = captionStyle(cap);
-    // Model/length are shared across workflows; style and switches stay per workflow, and only the
-    // switches tapped on the phone override the PC workflow (one workflow's "Vulgar slang" must not leak).
+    // Model/length are shared across workflows; style, content and switches stay per workflow, and only what
+    // was picked on the phone (captionToggles) overrides the workflow (one workflow's "Uncensored" must not leak).
     const pick = restored ? saved.caption?.[cap.node] || {}
       : { ...shared, ...(style ? { [style]: saved.caption?.[cap.node]?.[style] } : {}), ...(saved.captionToggles?.[cap.node] || {}) };
     for (const [field, value] of Object.entries(pick))
@@ -1085,9 +1085,12 @@ function samplerSection(smp, title, changed) {
   return el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, title), el('div', { class: 'settings-grid' }, fields));
 }
 
-// Shared caption choices; switches saved here by older versions are ignored (they are per workflow now).
+// Only the caption model and length are shared across workflows. Everything else (content, slang and other
+// switches) is per workflow: older versions shared every dropdown, so "Uncensored" picked for an NSFW workflow
+// leaked into all the others. Values saved that way are ignored.
+const SHARED_CAPTION_FIELDS = ['model', 'length', 'caption_length'];
 function savedCaption() {
-  try { return Object.fromEntries(Object.entries(JSON.parse(load(CAPTION_KEY) || '{}')).filter(([, v]) => typeof v !== 'boolean')); }
+  try { return Object.fromEntries(Object.entries(JSON.parse(load(CAPTION_KEY) || '{}')).filter(([k]) => SHARED_CAPTION_FIELDS.includes(k))); }
   catch (e) { return {}; }
 }
 const CAPTION_LABELS = {
@@ -1111,11 +1114,12 @@ function captionSection(cap, changed) {
   const style = captionStyle(cap);
   const update = (field, value) => {
     values[field] = value;
-    if (typeof value === 'boolean') (choices.captionToggles[cap.node] ||= {})[field] = value;
-    else if (field !== style) {
+    if (SHARED_CAPTION_FIELDS.includes(field)) {
       const shared = savedCaption();
       shared[field] = value;
       store(CAPTION_KEY, JSON.stringify(shared));
+    } else if (field !== style) {
+      (choices.captionToggles[cap.node] ||= {})[field] = value;   // picked on the phone, for this workflow only
     }
     changed();
   };
@@ -1144,9 +1148,12 @@ function captionSection(cap, changed) {
       el('small', { class: 'status', style: 'display:block;margin-top:2px' },
         'A Booru tagger looks at the photo first; anime and game characters it recognises (e.g. Tifa Lockhart) are named in the caption.'));
   }
+  // The server switched explicit content / vulgar slang off for this workflow; say so, and how to turn them back on.
+  const safety = cap.safety?.length ? el('small', { class: 'status', style: 'display:block;margin-top:2px' },
+    `Safe captions: ${cap.safety.join(', ')}. Change Content or Vulgar slang here to opt in for this workflow.`) : null;
   return el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, 'Auto caption'),
-    el('small', { class: 'status' }, 'Model and length are shared across auto-caption workflows; style and switches are per workflow.'),
-    el('div', { class: 'settings-grid' }, selects), naming, extras);
+    el('small', { class: 'status' }, 'Model and length are shared across auto-caption workflows; content, style and switches are per workflow.'),
+    safety, el('div', { class: 'settings-grid' }, selects), naming, extras);
 }
 
 /* ---------- Workflow updates from the PC ---------- */

@@ -2,8 +2,10 @@
 import copy
 try:
     from app.workflow_controls import is_caption_node
+    from app.caption_safety import chain_end
 except ImportError:
     from workflow_controls import is_caption_node
+    from caption_safety import chain_end
 
 
 class CaptionError(ValueError):
@@ -49,7 +51,9 @@ def caption_graph(graph, info):
     cap = capability(graph, info)
     if not cap['supported']:
         raise CaptionError(cap['reason'])
-    result = ancestors(graph, [cap['node']])
+    # With caption_safety.guard applied, the cleaned text is what renders, so that is what review shows and edits.
+    cleaned = chain_end(graph, cap['node'])
+    result = ancestors(graph, [cleaned or cap['node']])
     # Reject unexpected upstream output/sampler branches rather than run expensive work in a preview.
     if any(node['class_type'] in ('KSampler', 'KSamplerAdvanced', 'SamplerCustom', 'SamplerCustomAdvanced')
            or (key != cap['node'] and info.get(node['class_type'], {}).get('output_node'))
@@ -58,7 +62,8 @@ def caption_graph(graph, info):
     for slot in cap['slots']:
         key = 'mobile_review_' + ('positive' if slot == 0 else 'negative')
         if key in graph: raise CaptionError('Reserved caption-review node ID is already used')
-        result[key] = {'class_type': 'PreviewAny', 'inputs': {'source': [cap['node'], slot]}}
+        source = [cleaned, 0] if slot == 0 and cleaned else [cap['node'], slot]
+        result[key] = {'class_type': 'PreviewAny', 'inputs': {'source': source}}
     return result
 
 

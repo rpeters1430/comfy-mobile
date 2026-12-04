@@ -107,7 +107,7 @@
           "name": "wd14_tags",
           "shape": 7,
           "type": "STRING",
-          "link": 57
+          "link": null
         },
         {
           "localized_name": "model",
@@ -427,11 +427,11 @@
         "",
         "lowres, blurry, jpeg artifacts, watermark, signature, text, logo, bad anatomy, bad hands, extra fingers, missing fingers, deformed, disfigured, mutated, extra limbs, cropped, out of frame, worst quality, low quality",
         true,
-        512,
+        300,
         0.5,
         0.9,
-        "Uncensored / Explicit (Abliterated)",
-        true,
+        "SFW only",
+        false,
         true,
         true,
         true,
@@ -1314,9 +1314,7 @@
           "shape": 6,
           "type": "STRING",
           "slot_index": 1,
-          "links": [
-            57
-          ]
+          "links": []
         },
         {
           "localized_name": "rating",
@@ -1342,7 +1340,7 @@
         "Node name for S&R": "Booru Tagger"
       },
       "widgets_values": [
-        0.35,
+        0.5,
         0.45,
         true,
         false,
@@ -3422,14 +3420,6 @@
       0,
       11,
       0,
-      "STRING"
-    ],
-    [
-      57,
-      15,
-      1,
-      2,
-      3,
       "STRING"
     ],
     [
