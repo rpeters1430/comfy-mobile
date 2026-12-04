@@ -125,6 +125,11 @@
         <button class="secondary hide" id="controls-retry" type="button">Retry loading settings</button>
         <div id="controls"></div>
       </details>
+      <details class="controls hide" id="reading-box">
+        <summary>How the app reads this workflow<small id="reading-summary"></small></summary>
+        <ul class="reading" id="reading"></ul>
+        <p class="status">To change what a node does here, title it <b>📱 Prompt</b>, <b>📱 Negative</b> or <b>📱 Hide</b> in ComfyUI and save. Any other 📱 title pins that node's settings to the top.</p>
+      </details>
       <div id="caption-review-box" class="hide">
         <label class="switch"><input type="checkbox" id="review-before"> Review caption before rendering</label>
         <p id="caption-review-hint" class="status">Preview the caption, edit it, then generate.</p>

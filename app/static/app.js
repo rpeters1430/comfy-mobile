@@ -153,8 +153,21 @@ async function explain(wf, button) {
   note.textContent = 'Checking…';
   try {
     const r = await api('/workflows/' + encodeURIComponent(wf.id).replace(/%2F/g, '/') + '/validate');
-    note.textContent = [...(r.errors || []), ...(r.warnings || [])].join('\n') || 'No details available.';
+    const hints = (r.hints || []).map(h => 'Fix: ' + h);
+    note.textContent = [...(r.errors || []), ...(r.warnings || []), ...hints].join('\n') || 'No details available.';
   } catch (e) { note.textContent = e.message; }
+}
+
+// What the server says it took as the prompt, photo, caption, negative…, so a workflow change on the PC that the
+// phone reads differently is visible here and fixed with a 📱 title in ComfyUI.
+function renderReading(lines) {
+  const items = Array.isArray(lines) ? lines.filter(l => l && typeof l.text === 'string') : [];
+  $('reading-box').classList.toggle('hide', !items.length);
+  const attention = items.filter(l => l.level === 'warn' || l.level === 'error').length;
+  $('reading-summary').textContent = attention ? `${attention} thing${attention > 1 ? 's' : ''} to check` : '';
+  if (attention) $('reading-box').open = true;
+  $('reading').replaceChildren(...items.map(l => el('li', { class: l.level || 'ok' },
+    el('b', {}, (l.label || '') + (l.level === 'warn' || l.level === 'error' ? ' (check)' : '')), l.text)));
 }
 
 function renderWorkflows() {
@@ -689,6 +702,8 @@ async function loadControls(wf, restored = null) {
   $('controls-box').classList.remove('hide');
   $('controls-box').open = true;
   $('controls').replaceChildren();
+  $('reading-box').classList.add('hide');
+  $('reading-box').open = false;
   $('controls-summary').textContent = 'Loading…';
   $('controls-state').textContent = 'Loading model and sampler options…';
   $('controls-retry').classList.add('hide');
@@ -697,7 +712,8 @@ async function loadControls(wf, restored = null) {
   try {
     const validation = await api('/workflows/' + encodeURIComponent(wf.id).replace(/%2F/g, '/') + '/validate');
     if (selected !== wf) return;
-    if (!validation.runnable) throw Error((validation.errors || []).join('; ') || 'Workflow is unavailable');
+    if (!validation.runnable) throw Error([...(validation.errors || []), ...(validation.hints || []).map(h => 'Fix: ' + h)].join('; ') || 'Workflow is unavailable');
+    renderReading(validation.reading);
     captionCapability = validation.caption_review;
     canAddTriggers = !!validation.trigger_words;
     characterSupport = validation.characters?.supported ? validation.characters : null;
@@ -746,8 +762,8 @@ async function loadControls(wf, restored = null) {
   }
   const advised = saved.adviserSize;
   if (controls.size && advised && [advised.width, advised.height].every(v => Number.isInteger(v) && v >= 256 && v <= 2880 && v % 8 === 0) && advised.width * advised.height <= 2048 * 2048) choices.adviserSize = { ...advised };
-  const preset = (typeof SCREEN_PRESETS !== "undefined" ? SCREEN_PRESETS : WALLPAPER_PRESETS).find(p => p.id === saved.preset);
-  if (controls.size && preset) {
+  const preset = SCREEN_PRESETS.find(p => p.id === saved.preset && presetAvailable(p));
+  if ((controls.size || fitOnly()) && preset) {
     choices.preset = preset.id;
     choices.aspect = presetAspect(preset);
   } else if (controls.size && ASPECTS.includes(saved.aspect)) {
@@ -804,12 +820,27 @@ function strengthRow(choice, onChange) {
   return [range, out];
 }
 
+// Workflows whose render size the app can't set (no plain empty latent: img2img, sizes from custom nodes) still
+// get the screen presets: the saved image is cropped and resized to the screen after the workflow renders it.
+function fitOnly() { return !controls?.size && !!controls?.can_fit && !controls?.video; }
+function presetAvailable(p) { return !!p.native || controls?.can_crop !== false || !fitOnly(); }
+
 // An exact screen size for native presets, or a crop shape for tall aspect presets (see presets.js).
 function fitSize(c) {
   if (!controls?.can_fit) return null;
-  const native = (typeof SCREEN_PRESETS !== "undefined" ? SCREEN_PRESETS : WALLPAPER_PRESETS).find(p => p.id === c?.preset)?.native;
-  const aspect = !native && !cinematicOn(c) && controls?.can_crop !== false && c?.aspect && cropAspect(c.aspect);
-  return native || (aspect ? { aspect } : null);
+  const native = SCREEN_PRESETS.find(p => p.id === c?.preset)?.native;
+  if (native) return native;
+  if (controls.can_crop === false || !c?.aspect) return null;
+  // Without a render size to shape, a preset's shape can only come from cropping the saved image.
+  const aspect = fitOnly() ? (c.preset ? wholeAspect(c.aspect) : null) : !cinematicOn(c) && cropAspect(c.aspect);
+  return aspect ? { aspect } : null;
+}
+
+// Whether to send the chosen upscale model: when the render is small for the screen, or, when the render size
+// isn't known ahead, whenever one was picked.
+function upscalerFor(c, fit) {
+  const render = chosenSize(c);
+  return !!(fit?.width && c.upscaler && (!render || upscaleWorthIt(render, fit)));
 }
 
 function chosenSize(c) {
@@ -876,7 +907,7 @@ function renderControls() {
     }
   }
 
-  if (controls.size) rows.push(sizeSection(() => { saveControls(); renderSummary(); }));
+  if (controls.size || fitOnly()) rows.push(sizeSection(() => { saveControls(); renderSummary(); }));
   if (controls.video) rows.push(videoSection(() => { saveControls(); renderSummary(); }));
   // With no full-generation pass the first refine pass re-draws an input photo (image-to-image).
   const fromPhoto = !controls.samplers.some(smp => smp.role === 'base') && controls.samplers[0];
@@ -926,7 +957,7 @@ function sizeSection(changed) {
     const size = chosenSize(choices);
     let desc = controls.size_from_photo ? 'Same shape as your photo' : 'Workflow default size';
     if (choices.preset) {
-      const p = (typeof SCREEN_PRESETS !== "undefined" ? SCREEN_PRESETS : WALLPAPER_PRESETS).find(x => x.id === choices.preset);
+      const p = SCREEN_PRESETS.find(x => x.id === choices.preset);
       if (p) desc = p.desc;
     } else if (choices.adviserSize) {
       desc = 'Published render size selected in settings review';
@@ -934,6 +965,17 @@ function sizeSection(changed) {
       desc = `Aspect ratio ${choices.aspect} (preserving workflow pixel budget)`;
     }
     const fit = fitSize(choices);
+    if (!size) {
+      // The workflow sets its own render size; only the saved image is fitted.
+      note.textContent = fit?.aspect ? `Workflow’s own size, center-cropped to ${choices.aspect}`
+        : fit ? `${fit.width} × ${fit.height} px (resized and center-cropped from the workflow’s own size)`
+        : 'Workflow’s own size';
+      hint.textContent = choices.preset ? desc
+        : 'This workflow sets its own image size, so a screen preset crops and resizes the finished image.';
+      upscaleRow.classList.toggle('hide', !fit?.width);
+      upscaleSkip.classList.add('hide');
+      return;
+    }
     const enlarged = !!fit?.width && fit.width * fit.height > size.width * size.height;
     note.textContent = fit?.aspect ? `${size.width} × ${size.height} px, center-cropped to ${choices.aspect}`
       : fit ? `${fit.width} × ${fit.height} px (rendered at ${size.width} × ${size.height}, then ${enlarged ? 'upscaled and ' : ''}center-cropped)`
@@ -964,7 +1006,8 @@ function sizeSection(changed) {
     return chip;
   });
 
-  const wpChips = WALLPAPER_PRESETS.map(preset => {
+  const phonePresets = WALLPAPER_PRESETS.filter(presetAvailable);
+  const wpChips = phonePresets.map(preset => {
     const isCurrent = choices.preset === preset.id;
     const chip = el('button', {
       class: 'chip',
@@ -984,13 +1027,14 @@ function sizeSection(changed) {
     return chip;
   });
 
-  const aspectChips = ['', ...ASPECTS].map(aspect => {
+  const aspectList = fitOnly() ? [''] : ['', ...ASPECTS];
+  const aspectChips = aspectList.map(aspect => {
     const isCurrent = !choices.preset && (choices.aspect === aspect || (!choices.aspect && !aspect));
     const chip = el('button', {
       class: 'chip',
       type: 'button',
       'aria-pressed': String(isCurrent)
-    }, aspect || (controls.size_from_photo ? 'Match photo' : 'Original'));
+    }, aspect || (controls.size_from_photo ? 'Match photo' : fitOnly() ? 'Workflow size' : 'Original'));
 
     chip.onclick = () => {
       delete choices.adviserSize;
@@ -1026,15 +1070,15 @@ function sizeSection(changed) {
       : el('small', { class: 'status', style: 'display:block;margin-top:2px' }, 'Add an upscale model (e.g. 4x-UltraSharp) to ComfyUI’s models/upscale_models for sharper results.'));
 
   function refreshChips() {
-    cinematicRow.classList.toggle('hide', !(typeof SCREEN_PRESETS !== 'undefined' ? SCREEN_PRESETS : WALLPAPER_PRESETS).find(p => p.id === choices.preset)?.cinematic);
+    cinematicRow.classList.toggle('hide', !SCREEN_PRESETS.find(p => p.id === choices.preset)?.cinematic);
     dtChips.forEach((chip, i) => {
       chip.setAttribute('aria-pressed', String(choices.preset === (typeof DESKTOP_PRESETS !== 'undefined' ? DESKTOP_PRESETS : [])[i]?.id));
     });
     wpChips.forEach((chip, i) => {
-      chip.setAttribute('aria-pressed', String(choices.preset === WALLPAPER_PRESETS[i].id));
+      chip.setAttribute('aria-pressed', String(choices.preset === phonePresets[i].id));
     });
     aspectChips.forEach((chip, i) => {
-      const aspect = ['', ...ASPECTS][i];
+      const aspect = aspectList[i];
       const isCurrent = !choices.preset && (choices.aspect === aspect || (!choices.aspect && !aspect));
       chip.setAttribute('aria-pressed', String(isCurrent));
     });
@@ -1044,12 +1088,15 @@ function sizeSection(changed) {
   updateDisplay();
 
   return el('div', { class: 'lora' },
-    el('label', { style: 'margin:0 0 4px' }, '🖥️ Computer & Display Presets'),
+    // Phone wallpapers by brand; the Cinematic switch sits under the Pixel row it belongs to.
+    WALLPAPER_GROUPS.flatMap(g => {
+      const chips = wpChips.filter((_, i) => phonePresets[i].group === g.id);
+      return chips.length ? [el('label', { style: 'margin:8px 0 4px' }, g.label), el('div', { class: 'aspects', style: 'margin-bottom:8px' }, chips),
+        g.id === 'pixel' ? cinematicRow : null] : [];
+    }),
+    el('label', { style: 'margin:8px 0 4px' }, '🖥️ Computer & Display Presets'),
     el('div', { class: 'aspects', style: 'margin-bottom:8px' }, dtChips),
-    el('label', { style: 'margin:8px 0 4px' }, '📱 Phone Wallpapers (Pixel, iPhone, Galaxy)'),
-    el('div', { class: 'aspects', style: 'margin-bottom:8px' }, wpChips),
-    cinematicRow,
-    el('label', { style: 'margin:8px 0 0' }, 'Standard Shape & Aspect Ratio'),
+    el('label', { style: 'margin:8px 0 0' }, fitOnly() ? 'Size' : 'Standard Shape & Aspect Ratio'),
     el('div', { class: 'aspects' }, aspectChips),
     note,
     hint,
@@ -1295,6 +1342,7 @@ function controlsText(c) {
   if (loras.length) parts.push(loras.map(l => `${fileLabel(l.name)} ${Number(l.strength).toFixed(2)}`).join(', '));
   const fit = fitSize(c), size = fit?.width ? fit : chosenSize(c);
   if (size && c.aspect) parts.push(`${size.width}×${size.height}` + (fit?.aspect ? ` cropped to ${c.aspect}` : ''));
+  else if (fit?.aspect) parts.push(`cropped to ${c.aspect}`);
   if (cinematicOn(c)) parts.push('Cinematic');
   if (c.skipDetailers && controls?.detailers?.length) parts.push('No face detailer');
   const video = controls?.video && videoPayload(c);
@@ -1342,7 +1390,7 @@ function controlsPayload(c) {
     ...(c.skipDetailers && controls.detailers?.length ? { skip_detailers: true } : {}),
     ...(videoPayload(c) ? { video: videoPayload(c) } : {}),
     ...(size && (size.width !== controls.size.width || size.height !== controls.size.height) ? { size } : {}),
-    ...(fit ? { fit: { ...fit, ...(fit.width && c.upscaler && upscaleWorthIt(chosenSize(c), fit) ? { upscaler: c.upscaler } : {}) } } : {})
+    ...(fit ? { fit: { ...fit, ...(upscalerFor(c, fit) ? { upscaler: c.upscaler } : {}) } } : {})
   };
 }
 
@@ -1412,9 +1460,10 @@ $('form').onsubmit = async event => {
       if (!await checkSettings({ ...params, prompt: finalPrompt(prompts[0]), seed: base })) return;
       params.controls = withAutoLoras(controlsPayload(choices), auto);
     }
-    // A workflow that writes its own prompt gets the trigger words joined onto its caption inside ComfyUI.
+    // A workflow that writes its own prompt gets the trigger words (and Cinematic framing) joined onto its
+    // caption inside ComfyUI.
     if (stage === 'render' && !approval && !params.review && !selected.takes_prompt && canAddTriggers) {
-      const words = pickedTriggers('');
+      const words = [...pickedTriggers(''), ...(cinematicOn(choices) ? [CINEMATIC_SUFFIX] : [])];
       if (words.length) params.controls = { ...params.controls, caption_suffix: words.join(', ') };
     }
     params.controlsText = [style?.label, wild ? 'wildcards' : '', controlsText(choices), auto?.label].filter(Boolean).join(' · ');

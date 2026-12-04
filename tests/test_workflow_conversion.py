@@ -1,6 +1,6 @@
 import json
 import unittest
-from app.workflow_conversion import convert_ui, image_inputs, ConversionError
+from app.workflow_conversion import bind_prompt, convert_ui, image_inputs, ConversionError
 
 
 class ConversionTests(unittest.TestCase):
@@ -296,6 +296,14 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(result["1"]["inputs"]["value"], "{{prompt}}")
         self.assertEqual(result["2"]["inputs"]["value"], "style")
 
+    def test_optional_addition_to_caption_is_not_the_prompt(self):
+        # Image-to-prompt-to-image: extra words joined onto a caption leave the workflow auto-caption.
+        graph = {"nodes": [{"id": 1, "type": "PrimitiveStringMultiline", "title": "Add to prompt (optional)",
+                            "inputs": [], "widgets_values": [""]}]}
+        data, takes = bind_prompt(graph)
+        self.assertFalse(takes)
+        self.assertEqual(data["nodes"][0]["widgets_values"], [""])
+
     def test_preview_node_with_display_only_widget_dropped(self):
         schema = {"Img": {"input": {"required": {}}},
                   "ImageCompare": {"input": {"required": {"compare_view": ["IMAGECOMPARE", {"socketless": True}]},
@@ -335,7 +343,7 @@ class ConversionTests(unittest.TestCase):
         schema = {"CLIPTextEncode": {"input": {"required": {"text": ["STRING", {"multiline": True}]}}}}
         graph = {"nodes": [{"id": 1, "type": "CLIPTextEncode", "widgets_values": ["a"]},
                            {"id": 2, "type": "CLIPTextEncode", "widgets_values": ["b"]}]}
-        with self.assertRaisesRegex(ConversionError, "unique positive"):
+        with self.assertRaisesRegex(ConversionError, "Several nodes could be the prompt"):
             convert_ui(graph, schema)
 
     def test_reroute_node_passes_through(self):
@@ -440,6 +448,20 @@ class ConversionTests(unittest.TestCase):
         result = convert_ui(graph, schema)
         self.assertEqual(result["1"]["inputs"], {"image": "a.png"})
         self.assertEqual(result["2"]["inputs"], {"text": ["4", 0]})
+
+    def test_wd14_tagger_last_tags_ignored(self):
+        schema = {"WD14Tagger|pysssss": {"input": {"required": {
+            "image": ["IMAGE"], "model": [["wd-vit-tagger-v3"], {}], "threshold": ["FLOAT", {}],
+            "character_threshold": ["FLOAT", {}], "replace_underscore": ["BOOLEAN", {}],
+            "trailing_comma": ["BOOLEAN", {}], "exclude_tags": ["STRING", {}]}}}}
+        schema["Source"] = {"input": {"required": {}}, "output": ["IMAGE"]}
+        graph = {"nodes": [{"id": 1, "type": "Source", "inputs": []},
+                           {"id": 16, "type": "WD14Tagger|pysssss", "inputs": [{"name": "image", "link": 2}],
+                            "widgets_values": ["wd-vit-tagger-v3", 0.48, 0.85, True, False, "3d", "1girl, solo"]}],
+                 "links": [[2, 1, 0, 16, 0, "IMAGE"]]}
+        self.assertEqual(convert_ui(graph, schema)["16"]["inputs"], {
+            "image": ["1", 0], "model": "wd-vit-tagger-v3", "threshold": 0.48, "character_threshold": 0.85,
+            "replace_underscore": True, "trailing_comma": False, "exclude_tags": "3d"})
 
     def test_power_lora_loader_rows(self):
         schema = {"Power Lora Loader (rgthree)": {"input": {"required": {}, "optional": {"model": ["MODEL"], "clip": ["CLIP"]}}}}

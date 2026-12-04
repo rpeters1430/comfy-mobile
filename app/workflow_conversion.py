@@ -5,6 +5,11 @@ Never guess subgraph wiring or widget values: unsupported graphs fail closed.
 import copy
 import json
 
+try:
+    from app.workflow_markers import LABELS as MARKER_LABELS, role as marker_role
+except ImportError:  # flat imports inside the Docker image
+    from workflow_markers import LABELS as MARKER_LABELS, role as marker_role
+
 
 class ConversionError(ValueError):
     pass
@@ -41,8 +46,9 @@ FRONTEND_WIDGETS = {
     "Power Puter (rgthree)": ("outputs", "code"),
     "TriggerWord Toggle (LoraManager)": ("toggle_trigger_words", "orinalMessage"),
 }
-# Nodes whose extra saved values only show the last result (rgthree's comparer saves its A/B slider state).
-DISPLAY_WIDGETS = {"ShowText|pysssss", "Image Comparer (rgthree)"}
+# Nodes whose extra saved values only show the last result (rgthree's comparer saves its A/B slider state,
+# the WD14 tagger its last tags).
+DISPLAY_WIDGETS = {"ShowText|pysssss", "Image Comparer (rgthree)", "WD14Tagger|pysssss"}
 UPLOAD_OPTIONS = ("image_upload", "video_upload", "audio_upload")
 # Canvas-only nodes that ComfyUI's frontend leaves out of the prompt (LiteGraph `isVirtualNode`). rgthree's group and
 # node togglers only change other nodes' saved modes, which the converter already reads.
@@ -377,24 +383,109 @@ def convert_ui(data, object_info):
     return result
 
 
-def _prompt_targets(data):
-    """Top-level places a typed prompt can go, as (node, widgets_values index).
+TEXT_BOXES = ("PrimitiveString", "PrimitiveStringMultiline")
+# Titles of text boxes that add to a prompt rather than being it (auto-caption workflows join these onto the caption).
+ADDITION_WORDS = ("negative", "prefix", "trigger", "add to", "addition", "optional", "extra")
 
-    A linked text input (e.g. from a captioner) is never a target, and neither is anything
-    titled negative or a prefix/trigger field that auto-caption workflows prepend.
+
+def _title(node):
+    """A node's title, or its type and number (as ComfyUI's node ID badge shows it) when untitled."""
+    return str(node.get("title") or f"{node.get('type')} #{node.get('id')}")
+
+
+def _link_types(raw):
+    """{link id: socket type} for a UI links array."""
+    types = {}
+    for link in raw or []:
+        if isinstance(link, list) and len(link) >= 6:
+            types[link[0]] = link[5]
+        elif isinstance(link, dict) and "id" in link:
+            types[link["id"]] = link.get("type")
+    return types
+
+
+def _joined_with_caption(node, data):
+    """True when this text box's text is combined with text read from a photo (a caption) on its way to the model.
+
+    Only text (STRING) links are followed, so a prompt fed to an image-editing encoder that also takes the photo
+    is still the prompt.
+    """
+    links, types = _parse_links(data.get("links")), _link_types(data.get("links"))
+    by_id = {str(n.get("id")): n for n in data["nodes"]}
+    text_in, text_out = {}, {}
+    for lid, (origin, _, target, _) in links.items():
+        if types.get(lid) == "STRING":
+            text_in.setdefault(target, []).append(origin)
+            text_out.setdefault(origin, []).append(target)
+
+    def reads_photo(n):
+        return any(i.get("type") == "IMAGE" and i.get("link") is not None for i in n.get("inputs") or [])
+
+    start = str(node.get("id"))
+    downstream, stack = set(), list(text_out.get(start, []))
+    while stack and len(downstream) < 200:
+        cur = stack.pop()
+        if cur not in downstream:
+            downstream.add(cur)
+            stack += text_out.get(cur, [])
+    path = downstream | {start}
+    for joint in downstream:
+        seen, stack = set(path), [o for o in text_in.get(joint, []) if o not in path]
+        while stack and len(seen) < 400:
+            cur = stack.pop()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            if cur in by_id and reads_photo(by_id[cur]):
+                return True
+            stack += text_in.get(cur, [])
+    return False
+
+
+def prompt_binding(data):
+    """Where a typed prompt goes in a UI graph.
+
+    Returns {"targets": [(node, widgets_values index)], "how": str, "notes": [str]}. A node titled `📱 Prompt`
+    wins outright. Otherwise: an unlinked positive CLIPTextEncode, a text box titled "…prompt…", or a subgraph
+    input named prompt. A linked text input is never a target, and neither is a text box that is joined onto a
+    photo caption or titled as a negative/prefix/trigger/optional addition.
     """
     defs = {s["id"]: s for s in (data.get("definitions") or {}).get("subgraphs", []) if isinstance(s, dict) and "id" in s}
-    targets = []
-    for node in data["nodes"]:
-        if node.get("mode", 0) != 0 or not isinstance(node.get("widgets_values"), list):
+    active = [n for n in data["nodes"] if isinstance(n, dict) and n.get("mode", 0) == 0]
+    notes = []
+    marked = [n for n in active if marker_role(n.get("title")) == "prompt"]
+    if marked:
+        if len(marked) > 1:
+            raise ConversionError(f"More than one node is titled '{MARKER_LABELS['prompt']}': "
+                                  + ", ".join(str(n.get("id")) for n in marked))
+        node = marked[0]
+        field = "text" if node.get("type") == "CLIPTextEncode" else "value" if node.get("type") in TEXT_BOXES else None
+        if field is None:
+            raise ConversionError(f"'{MARKER_LABELS['prompt']}' must be a text box or CLIP Text Encode node, not {node.get('type')}")
+        if any(i.get("name") == field and i.get("link") is not None for i in node.get("inputs") or []):
+            raise ConversionError(f"'{MARKER_LABELS['prompt']}' (node {node.get('id')}) has its text linked from another node")
+        if not isinstance(node.get("widgets_values"), list):
+            raise ConversionError(f"'{MARKER_LABELS['prompt']}' (node {node.get('id')}) has no saved text")
+        return {"targets": [(node, 0)], "how": "marker", "notes": notes}
+
+    targets, how = [], "none"
+    for node in active:
+        if not isinstance(node.get("widgets_values"), list):
+            continue
+        mark = marker_role(node.get("title"))
+        if mark in ("negative", "hide"):
             continue
         linked = {i.get("name") for i in node.get("inputs", []) if i.get("link") is not None}
         title = str(node.get("title") or "").lower()
         if node.get("type") == "CLIPTextEncode" and "text" not in linked:
             if "negative" not in title and "neg prompt" not in title:
                 targets.append((node, 0))
-        elif node.get("type") in ("PrimitiveString", "PrimitiveStringMultiline") and "value" not in linked:
-            if "prompt" in title and not any(w in title for w in ("negative", "prefix", "trigger")):
+        elif node.get("type") in TEXT_BOXES and "value" not in linked and "prompt" in title:
+            if any(w in title for w in ADDITION_WORDS):
+                notes.append(f"'{_title(node)}' is an optional addition, shown with the workflow's settings")
+            elif _joined_with_caption(node, data):
+                notes.append(f"'{_title(node)}' is joined onto the photo caption, so it is an optional setting, not the prompt")
+            else:
                 targets.append((node, 0))
         elif node.get("type") in defs:
             widget_inputs = [i for i in defs[node["type"]].get("inputs", []) if i.get("type") in WIDGET_TYPES]
@@ -402,6 +493,8 @@ def _prompt_targets(data):
                 names = {str(sgi.get("name", "")).lower(), str(sgi.get("label", "")).lower()}
                 if sgi.get("type") == "STRING" and sgi.get("name") not in linked and names & {"prompt", "positive_prompt"}:
                     targets.append((node, index))
+    if targets:
+        how = "title"
     if len(targets) > 1:
         links_raw = _parse_links(data.get("links"))
         nodes_by_id = {str(n.get("id")): n for n in data["nodes"]}
@@ -419,8 +512,12 @@ def _prompt_targets(data):
             if "positive" in target_socket_names and "negative" not in target_socket_names:
                 positive_targets.append((cand_node, index))
         if len(positive_targets) == 1:
-            return positive_targets
-    return targets
+            return {"targets": positive_targets, "how": "positive", "notes": notes}
+    return {"targets": targets, "how": how, "notes": notes}
+
+
+def _prompt_targets(data):
+    return prompt_binding(data)["targets"]
 
 
 def bind_prompt(data):
@@ -433,7 +530,9 @@ def bind_prompt(data):
         return data, True
     targets = _prompt_targets(data)
     if len(targets) > 1:
-        raise ConversionError("Cannot identify a unique positive prompt node; add {{prompt}} in ComfyUI")
+        names = ", ".join(f"'{_title(node)}'" for node, _ in targets)
+        raise ConversionError(f"Several nodes could be the prompt ({names}); title the right one "
+                              f"'{MARKER_LABELS['prompt']}' in ComfyUI")
     if not targets:
         return data, False
     node, index = targets[0]

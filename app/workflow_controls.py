@@ -6,10 +6,12 @@ if __package__:
     from app import node_settings
     from app.settings_check import LABELS, LORA_TAG, family, widget_loras
     from app.workflow_conversion import _enum_options
+    from app.workflow_markers import role as marker_role
 else:  # flat imports inside the Docker image
     import node_settings
     from settings_check import LABELS, LORA_TAG, family, widget_loras
     from workflow_conversion import _enum_options
+    from workflow_markers import role as marker_role
 
 MODEL_FIELDS = {"CheckpointLoaderSimple": "ckpt_name", "UNETLoader": "unet_name"}
 LORA_LOADERS = ("LoraLoader", "LoraLoaderModelOnly")
@@ -173,7 +175,7 @@ def _owned(found, graph):
         if found["video"] and key in found["video"]:
             owned.add(tuple(found["video"][key]))
     if found["negative_prompt"]:
-        owned.add((found["negative_prompt"]["node"], "text"))
+        owned.add((found["negative_prompt"]["node"], found["negative_prompt"].get("field", "text")))
     return owned
 
 
@@ -414,22 +416,42 @@ def _apply_video(graph, found, video):
         put("megapixels", round(float(megapixels), 2))
 
 
+def _negative_text(graph, node_id):
+    """(node, field, text) holding a negative encoder's text: its own unlinked text, or a text box linked into it."""
+    node = graph.get(node_id) or {}
+    if node.get("class_type") in STRING_PRIMITIVES and isinstance(node["inputs"].get("value"), str):
+        return node_id, "value", node["inputs"]["value"]
+    if node.get("class_type") != "CLIPTextEncode":
+        return None
+    text = node["inputs"].get("text")
+    if isinstance(text, str):
+        return node_id, "text", text
+    if isinstance(text, list) and len(text) == 2:
+        source = graph.get(str(text[0])) or {}
+        if source.get("class_type") in STRING_PRIMITIVES and isinstance(source["inputs"].get("value"), str):
+            return str(text[0]), "value", source["inputs"]["value"]
+    return None
+
+
 def _negative_prompt(graph):
-    """Find a single identifiable unlinked CLIPTextEncode feeding into a sampler negative socket."""
+    """The single negative prompt text: a node titled `📱 Negative`, else what feeds every sampler's negative socket."""
+    marked = [nid for nid, node in graph.items() if marker_role((node.get("_meta") or {}).get("title")) == "negative"]
+    how, candidates = "marker", marked
+    if not marked:
+        how, candidates = "sampler", []
+        for node in graph.values():
+            if "KSampler" in node.get("class_type", "") or "CFGGuider" in node.get("class_type", ""):
+                neg_link = node.get("inputs", {}).get("negative")
+                if isinstance(neg_link, list) and len(neg_link) == 2:
+                    candidates.append(str(neg_link[0]))
     targets = {}
-    for node_id, node in graph.items():
-        if "KSampler" in node.get("class_type", "") or "CFGGuider" in node.get("class_type", ""):
-            neg_link = node.get("inputs", {}).get("negative")
-            if isinstance(neg_link, list) and len(neg_link) == 2:
-                origin_id = str(neg_link[0])
-                origin_node = graph.get(origin_id)
-                if origin_node and origin_node.get("class_type") == "CLIPTextEncode":
-                    text = origin_node["inputs"].get("text")
-                    if isinstance(text, str) and "{{prompt}}" not in text:
-                        targets[origin_id] = text
+    for nid in candidates:
+        found = _negative_text(graph, nid)
+        if found and "{{prompt}}" not in found[2]:
+            targets[(found[0], found[1])] = found[2]
     if len(targets) == 1:
-        nid, default_txt = next(iter(targets.items()))
-        return {"node": nid, "default": default_txt}
+        (nid, field), default_txt = next(iter(targets.items()))
+        return {"node": nid, "field": field, "default": default_txt, "how": how}
     return None
 
 
@@ -622,9 +644,9 @@ def apply_controls(graph: dict, object_info: dict, models: dict, loras: dict, ex
     if video:
         _apply_video(graph, found, video)
     if negative_prompt is not None and found.get("negative_prompt"):
-        neg_node = found["negative_prompt"]["node"]
-        if neg_node in graph and "inputs" in graph[neg_node] and "text" in graph[neg_node]["inputs"]:
-            graph[neg_node]["inputs"]["text"] = negative_prompt
+        neg_node, neg_field = found["negative_prompt"]["node"], found["negative_prompt"].get("field", "text")
+        if neg_node in graph and isinstance(graph[neg_node].get("inputs", {}).get(neg_field), str):
+            graph[neg_node]["inputs"][neg_field] = negative_prompt
     by_model = {c["node"]: c for c in found["models"]}
     by_lora = {c["node"]: c for c in found["loras"]}
     lora_options = set(found["lora_options"])

@@ -10,3 +10,4 @@ venv/
 
 # Local ComfyUI snapshots (machine-specific)
 fixtures/*.local.json
+fixtures/live_workflows/

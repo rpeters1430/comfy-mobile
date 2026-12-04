@@ -2,7 +2,7 @@
 
 ## Current status
 
-Latest release: **v0.9.0** (2026-11-17) — PC workflow settings on the phone, Upscale, Enhance/Describe, AI image review, LoRA Manager recipes and trigger words. Nothing is unreleased; release notes are in the **New in v0.9.0** section below.
+Latest release: **v0.9.0** (2026-11-17) — PC workflow settings on the phone, Upscale, Enhance/Describe, AI image review, LoRA Manager recipes and trigger words. Unreleased changes are listed under **Unreleased** below; release notes are in the **New in v0.9.0** section.
 
 Workflow management uses the PC as the source of truth. **Reset workflows** clears the app's downloaded library (including subfolders) immediately, even while the PC is offline. Automatic imports remain paused across restarts until **Sync now** succeeds. Sync downloads saved ComfyUI workflows and removes local copies deleted on the PC; it never uploads bundled workflows or changes PC files. Bundled examples are no longer included in the app's workflow catalog.
 
@@ -26,13 +26,20 @@ If the phone still shows an older version, reload the tab and check that the upd
 
 - **Mobile-first PWA**: Standalone installable app with responsive design, instant workflow search, and Web Share Target (share photos directly from your phone's gallery into workflows).
 - **Automated Workflow Conversion**: Inlines subgraphs, repairs links, maps dynamic combos/autogrow inputs, and resolves bypassed/reroute nodes without needing desktop API exports.
-- **Run-time Controls**: Swap checkpoints or UNets, adjust or turn off LoRAs, dynamically chain up to 4 extra LoRAs, tweak sampler settings (steps, CFG, sampler, scheduler, denoise), change output aspect ratios, and configure VLM auto-captioning parameters.
+- **Run-time Controls**: Swap checkpoints or UNets, adjust or turn off LoRAs, dynamically chain up to 4 extra LoRAs, tweak sampler settings (steps, CFG, sampler, scheduler, denoise), change output aspect ratios, pick exact phone wallpaper sizes for recent Pixel, Galaxy and iPhone models (on every image workflow, with Pixel Cinematic framing), and configure VLM auto-captioning parameters.
 - **Batch Runs & Progress**: Queue 1–8 runs with random or sequential seeds, track live progress with queue indicators, interrupt/cancel running jobs, and stream Range-enabled video and WebP previews.
 - **Phone wallpapers**: Pixel (including Pixel 10/Pro/Pro XL), iPhone and Galaxy presets, rendered near the model's native pixel budget and fit to the exact screen for native presets. Standard tall presets keep conservative 9:16 render-and-crop behavior; Pixel Cinematic-ready renders close to the final portrait aspect instead of trimming a 9:16 image. Composition guidance only; Pixel's on-device zoom still crops the edges. Normal wallpaper mode is unchanged.
 - **Notifications and gallery**: The NAS watches each job and sends a push notification when it finishes, even with the app closed (needs HTTPS). Finished jobs and thumbnails are kept on the NAS, so the gallery survives ComfyUI restarts.
 - **Workflow Sync**: Safe, one-way pull of workflows directly from ComfyUI's user-data directory to your NAS.
 - **Enhance and Describe**: with an AI connection set up, ✨ Enhance expands a short prompt and 📷 Describe a photo writes a prompt from a picture (vision model), in the style the picked checkpoint expects; ↶ Undo restores your text.
 - **Upscale results**: ⤢ Upscale on any saved image runs it through an upscale model on the PC (2× or 4×) as a new job; the last model and size are remembered.
+
+## Unreleased
+
+- **Workflows adapt without app updates:** title a node `📱 Prompt`, `📱 Negative` or `📱 Hide` in ComfyUI to tell the phone where the typed prompt goes, which text is the negative prompt, or which node's settings to keep off the phone. Titled nodes always win; other `📱 …` titles still just pin a node's settings to the top.
+- **Image-to-prompt-to-image workflows** no longer ask for a prompt: a text box joined onto the photo caption (such as "Add to prompt (optional)") is recognised as an optional addition whatever it is called, and shows with the workflow's settings.
+- **How the app reads this workflow:** a panel under Models & settings lists what the app took as the prompt, photos, caption, negative prompt and controls, and says which `📱` title changes it. Workflows that can't run say what to fix in ComfyUI.
+- A negative prompt typed into a text box that feeds the negative encoder is now editable on the phone.
 
 ## New in v0.9.0
 
