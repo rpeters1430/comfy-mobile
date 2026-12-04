@@ -360,7 +360,7 @@
         {
           "name": "wd14_tags",
           "type": "STRING",
-          "link": 308
+          "link": null
         }
       ],
       "outputs": [
@@ -396,18 +396,18 @@
       },
       "widgets_values": [
         "joycaption-beta:latest",
-        "Wan 2.2 / LTX-2.5 NSFW Video Motion",
+        "Animation / Video Prompt",
         "medium-length",
         "",
         "",
         ", slow cinematic camera push in, subtle natural movement, fluid motion, high quality video",
         "static, still image, blurry, overexposed, distorted, artifacts, low quality",
         false,
-        512,
+        400,
         0.5,
         0.9,
-        "Uncensored / Explicit (Abliterated)",
-        true,
+        "SFW only",
+        false,
         true,
         true,
         true,
@@ -478,9 +478,7 @@
           "name": "general_tags",
           "type": "STRING",
           "slot_index": 1,
-          "links": [
-            308
-          ]
+          "links": []
         },
         {
           "name": "rating",
@@ -994,14 +992,6 @@
       131,
       4,
       "FLOAT"
-    ],
-    [
-      308,
-      131,
-      1,
-      130,
-      2,
-      "STRING"
     ]
   ],
   "groups": [],

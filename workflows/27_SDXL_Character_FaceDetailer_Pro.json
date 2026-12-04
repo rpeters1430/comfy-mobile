@@ -73,7 +73,7 @@
         {
           "name": "wd14_tags",
           "type": "STRING",
-          "link": 43
+          "link": null
         }
       ],
       "outputs": [
@@ -124,11 +124,11 @@
         "",
         "lowres, blurry, jpeg artifacts, watermark, signature, text, logo, bad anatomy, bad hands, extra fingers, missing fingers, deformed, disfigured, mutated, extra limbs, cropped, out of frame, worst quality, low quality",
         true,
-        512,
+        400,
         0.5,
         0.9,
-        "Uncensored / Explicit (Abliterated)",
-        true,
+        "SFW only",
+        false,
         true,
         true,
         true,
@@ -753,17 +753,13 @@
           "name": "tags",
           "type": "STRING",
           "slot_index": 0,
-          "links": [
-            27
-          ]
+          "links": []
         },
         {
           "name": "general_tags",
           "type": "STRING",
           "slot_index": 1,
-          "links": [
-            43
-          ]
+          "links": []
         },
         {
           "name": "rating",
@@ -775,7 +771,9 @@
           "name": "character_tags",
           "type": "STRING",
           "slot_index": 3,
-          "links": null
+          "links": [
+            27
+          ]
         }
       ],
       "properties": {
@@ -1787,7 +1785,7 @@
     [
       27,
       15,
-      0,
+      3,
       2,
       1,
       "STRING"
@@ -1895,14 +1893,6 @@
       15,
       4,
       "FLOAT"
-    ],
-    [
-      43,
-      15,
-      1,
-      2,
-      2,
-      "STRING"
     ],
     [
       44,

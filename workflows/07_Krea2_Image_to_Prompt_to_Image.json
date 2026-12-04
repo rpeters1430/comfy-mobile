@@ -74,7 +74,7 @@
         {
           "name": "wd14_tags",
           "type": "STRING",
-          "link": 28
+          "link": null
         }
       ],
       "outputs": [
@@ -118,11 +118,11 @@
         ", high quality, sharp focus, 8k, photorealistic",
         "lowres, blurry, bad anatomy, bad hands, cropped, worst quality",
         false,
-        512,
+        400,
         0.5,
         0.9,
-        "Uncensored / Explicit (Abliterated)",
-        true,
+        "SFW only",
+        false,
         true,
         true,
         true,
@@ -647,9 +647,7 @@
           "name": "general_tags",
           "type": "STRING",
           "slot_index": 1,
-          "links": [
-            28
-          ]
+          "links": []
         },
         {
           "name": "rating",
@@ -1105,14 +1103,6 @@
       14,
       4,
       "FLOAT"
-    ],
-    [
-      28,
-      14,
-      1,
-      2,
-      2,
-      "STRING"
     ]
   ],
   "groups": [
