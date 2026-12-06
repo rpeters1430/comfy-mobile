@@ -11,7 +11,7 @@ The original plan (phases 0–7: converter, parameters, image inputs, outputs/ga
 | Sync | One-way pull of PC workflows (`/userdata`); the catalog shows synced PC workflows only. Reset and Sync now work while the PC is off |
 | UI → API conversion | Subgraphs, bypass/mute, V3 COMBO / dynamic combo / autogrow, LoRA Manager widgets, link repair, cross-OS model paths. Frontend-only widgets are mapped for Power Puter, Power Lora Loader and TriggerWord Toggle; any other unmapped saved value fails the workflow up front |
 | PC workflows (live check 2026-11-25) | 2/2 runnable and run end to end through the app: SDXL and MOSS Image to Prompt to Image (Ollama). Two `.json.bak` backups in the folder are ignored by sync |
-| Bundled `workflows/` | 33 files, kept for tests only (not in the catalog); 1/33 converts against the current PC |
+| Bundled `workflows/` | 30 files, kept for tests only (not in the catalog); 2/30 convert against the current PC |
 | Run-time controls | Model/UNet, LoRAs (+4 extra), sampler, size/aspect, video length/quality, caption options, all node settings, negative prompt, wallpaper fit |
 | Jobs | Batches 1–8, wildcards and snippets, live progress stream, shared queue with Run next, held jobs while the PC is off, Wake-on-LAN, push notifications |
 | Gallery | NAS-stored history (SQLite), search/filter/favorites/multi-select, full-screen viewer, compare slider, use as input, photo details |

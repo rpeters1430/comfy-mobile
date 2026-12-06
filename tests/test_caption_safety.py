@@ -161,7 +161,7 @@ class EndToEndTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.info = json.loads((ROOT / 'fixtures/object_info.local.json').read_text(encoding='utf-8'))
-        workflow = json.loads((ROOT / 'workflows/02_SDXL_Image_to_Prompt_to_Image.json').read_text(encoding='utf-8'))
+        workflow = json.loads((ROOT / 'tests/fixtures/sdxl_qwen_caption_workflow.json').read_text(encoding='utf-8'))
         caption = next(n for n in workflow['nodes'] if n['type'] == 'Qwen3VLAbliteratedPromptPair')
         values = caption['widgets_values']
         values[values.index('SFW only')] = EXPLICIT

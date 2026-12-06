@@ -179,7 +179,7 @@ python -m compileall -q app
 node --test 'tests/*.test.js'                  # 54 JS tests across 11 files
 ```
 
-CI runs these on Python 3.14 and 3.15; the containers build on 3.15. The bundled workflow test asserts the `workflows/` folder holds 33 files, and converts each one against `fixtures/object_info.bundled.json` when that snapshot is committed (`python tools/check_workflows.py --trim` writes it from a local `/object_info` download, keeping only names already in `workflows/`).
+CI runs these on Python 3.14 and 3.15; the containers build on 3.15. The bundled workflow test asserts the `workflows/` folder holds 30 files, and converts each one against `fixtures/object_info.bundled.json` when that snapshot is committed (`python tools/check_workflows.py --trim` writes it from a local `/object_info` download, keeping only names already in `workflows/`).
 
 Optional browser regression coverage: install Playwright in your development environment,
 run `npx playwright install chromium`, then `node tests/browser-mobile.cjs`.
