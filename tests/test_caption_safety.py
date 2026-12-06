@@ -10,6 +10,16 @@ from app import caption_review as review
 from app import caption_safety as safety
 
 ROOT = Path(__file__).resolve().parents[1]
+LIVE_INFO = ROOT / 'fixtures/object_info.local.json'
+
+
+def _live_info():
+    """The gitignored live /object_info snapshot, if it is present and has the caption node the fixture uses."""
+    try:
+        info = json.loads(LIVE_INFO.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return info if 'Qwen3VLAbliteratedPromptPair' in info else None
 EXPLICIT = 'Uncensored / Explicit (Abliterated)'
 # The caption that started this: a looping, profane, explicit prompt for an ordinary photo of a woman in a grey shirt.
 BAD = ('fucking slut, extreme close-up, medium shot, portrait, high detail, centered subject, shallow depth of field, '
@@ -155,12 +165,13 @@ class GuardTests(unittest.TestCase):
         self.assertNotIn('2', rendered)
 
 
+@unittest.skipUnless(_live_info(), 'needs fixtures/object_info.local.json from a ComfyUI with Qwen3VLAbliteratedPromptPair')
 class EndToEndTests(unittest.TestCase):
     """Workflow 02 as it was synced from the PC (explicit + vulgar slang), against the live ComfyUI schema fixture."""
 
     @classmethod
     def setUpClass(cls):
-        cls.info = json.loads((ROOT / 'fixtures/object_info.local.json').read_text(encoding='utf-8'))
+        cls.info = _live_info()
         workflow = json.loads((ROOT / 'tests/fixtures/sdxl_qwen_caption_workflow.json').read_text(encoding='utf-8'))
         caption = next(n for n in workflow['nodes'] if n['type'] == 'Qwen3VLAbliteratedPromptPair')
         values = caption['widgets_values']
