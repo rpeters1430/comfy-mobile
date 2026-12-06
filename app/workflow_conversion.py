@@ -154,24 +154,51 @@ def _flatten(data):
     """Inline subgraph instances. Inner node IDs become `<instance>:<inner>`, as in ComfyUI's API format.
 
     Instance widgets_values line up with the subgraph's widget-type inputs in order; a value
-    feeding an inner widget becomes an `__overrides` entry on that inner node.
+    feeding an inner widget becomes an `__overrides` entry on that inner node. Nested subgraphs are
+    expanded inside their definition first, so their IDs read `<outer>:<instance>:<inner>`.
     """
     nodes = copy.deepcopy(data["nodes"])
     links = _repair_links(nodes, _parse_links(data.get("links")))
     defs = {s["id"]: s for s in (data.get("definitions") or {}).get("subgraphs", []) if isinstance(s, dict) and "id" in s}
     if not defs:
         return nodes, links
-    flat = [n for n in nodes if n.get("type") not in defs]
+    return _expand(nodes, links, defs, ())
+
+
+def _definition(sg, defs, stack):
+    """A subgraph's own nodes and links, with any subgraphs nested in it already expanded."""
+    if sg["id"] in stack or len(stack) > 8:
+        raise ConversionError(f"Subgraph {sg.get('name') or sg['id']!r} contains itself")
+    nodes = copy.deepcopy(sg.get("nodes", []))
+    links = _repair_links(nodes, _parse_links(sg.get("links")))
+    if any(n.get("type") in defs for n in nodes):
+        nodes, links = _expand(nodes, links, defs, stack + (sg["id"],))
+    return nodes, links
+
+
+def _expand(nodes, links, defs, stack):
+    # A muted or bypassed instance is not expanded, as in ComfyUI's frontend (graphToPrompt skips the inner nodes of
+    # a NEVER/BYPASS subgraph node). It stays as one node, so convert_ui drops it and resolve() treats links from it
+    # like any muted (dropped) or bypassed (same-typed input passed through) node.
+    expanded = [n for n in nodes if n.get("type") in defs and n.get("mode", 0) == 0]
+    for inst in nodes:
+        if inst.get("type") in defs and inst.get("mode", 0) not in (0, 2, 4):
+            raise ConversionError(f"Unsupported mode {inst.get('mode')!r} on subgraph {inst['type']!r}")
+    flat = [n for n in nodes if n not in expanded]
     outputs = {}  # (instance id, output slot) -> ("link", origin, slot)
     consumed = set()
-    for inst in (n for n in nodes if n.get("type") in defs):
+    for inst in expanded:
         sg, iid = defs[inst["type"]], str(inst["id"])
         label = sg.get("name") or inst["type"]
-        if inst.get("mode", 0) != 0:
-            raise ConversionError(f"Bypassed or muted subgraph {label!r} requires manual conversion")
         sg_inputs = sg.get("inputs", [])
         widget_inputs = [i for i in sg_inputs if i.get("type") in WIDGET_TYPES]
         values = inst.get("widgets_values", [])
+        listed = {i.get("name"): i for i in inst.get("inputs", [])}
+        if not values and widget_inputs and all(i.get("name") in listed and "widget" not in listed[i.get("name")]
+                                                for i in widget_inputs):
+            # Newer frontends list unpromoted inputs as plain sockets and save no values for them: an unconnected one
+            # leaves the inner node's own widget value in place.
+            widget_inputs, values = [], []
         if not isinstance(values, list) or len(values) != len(widget_inputs):
             raise ConversionError(f"Subgraph {label!r}: {len(values) if isinstance(values, list) else '?'} saved values for {len(widget_inputs)} widget inputs")
         literal = {i["name"]: v for i, v in zip(widget_inputs, values)}
@@ -190,13 +217,12 @@ def _flatten(data):
             else:
                 sources.append(None)
         inner = {}
-        for node in copy.deepcopy(sg.get("nodes", [])):
-            if node.get("type") in defs:
-                raise ConversionError(f"Nested subgraph in {label!r} requires manual conversion")
+        sg_nodes, sg_links = _definition(sg, defs, stack)
+        for node in sg_nodes:
             node["id"] = f"{iid}:{node['id']}"
             inner[node["id"]] = node
             flat.append(node)
-        for lid, (origin, oslot, target, tslot) in _repair_links(sg.get("nodes", []), _parse_links(sg.get("links"))).items():
+        for lid, (origin, oslot, target, tslot) in sg_links.items():
             key = (iid, lid)
             if target == SUBGRAPH_OUTPUT:
                 if origin == SUBGRAPH_INPUT:
@@ -221,7 +247,7 @@ def _flatten(data):
                 slot["link"] = key
     for lid in consumed:
         links.pop(lid, None)
-    instance_ids = {str(n.get("id")) for n in nodes if n.get("type") in defs}
+    instance_ids = {str(n.get("id")) for n in expanded}
     for lid, (origin, oslot, target, tslot) in list(links.items()):
         if origin in instance_ids:
             if (origin, oslot) not in outputs:

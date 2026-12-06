@@ -236,6 +236,65 @@ class ConversionTests(unittest.TestCase):
         with self.assertRaisesRegex(ConversionError, "saved values"):
             convert_ui(graph, schema)
 
+    def test_bypassed_subgraph_passes_its_input_through(self):
+        graph, schema = self.subgraph_workflow()
+        # Loader's MODEL -> bypassed subgraph -> a MODEL consumer: the frontend skips the inner nodes and passes MODEL on.
+        graph["nodes"][1]["mode"] = 4
+        graph["nodes"][1]["outputs"] = [{"name": "MODEL", "type": "MODEL", "links": [20]}]
+        graph["nodes"][2] = {"id": 7, "type": "Use", "inputs": [{"name": "model", "type": "MODEL", "link": 20}]}
+        graph["links"][1] = [20, 9, 0, 7, 0, "MODEL"]
+        schema["Use"] = {"input": {"required": {"model": ["MODEL", {}]}}}
+        result = convert_ui(graph, schema)
+        self.assertEqual(set(result), {"5", "7"})
+        self.assertEqual(result["7"]["inputs"]["model"], ["5", 0])
+
+    def test_muted_subgraph_is_dropped_with_what_it_feeds(self):
+        graph, schema = self.subgraph_workflow()
+        graph["nodes"][1]["mode"] = 2
+        schema["Save"] = {"input": {"optional": {"images": ["IMAGE", {}]}}}
+        result = convert_ui(graph, schema)
+        self.assertEqual(set(result), {"5", "7"})
+        self.assertNotIn("images", result["7"]["inputs"])
+
+    def test_nested_subgraph_expands_with_nested_ids(self):
+        graph, schema = self.subgraph_workflow()
+        inner = graph["definitions"]["subgraphs"][0]
+        outer = {
+            "id": "outer-uuid", "name": "Wrapper",
+            "inputs": [{"name": "model", "type": "MODEL"}], "outputs": [{"name": "IMAGE", "type": "IMAGE"}],
+            "nodes": [{"id": 3, "type": "sub-uuid", "widgets_values": ["a cat", 12],
+                       "inputs": [{"name": "model", "type": "MODEL", "link": 30}],
+                       "outputs": [{"name": "IMAGE", "type": "IMAGE", "links": [31]}]}],
+            "links": [{"id": 30, "origin_id": -10, "origin_slot": 0, "target_id": 3, "target_slot": 0, "type": "MODEL"},
+                      {"id": 31, "origin_id": 3, "origin_slot": 0, "target_id": -20, "target_slot": 0, "type": "IMAGE"}],
+        }
+        graph["definitions"]["subgraphs"] = [inner, outer]
+        graph["nodes"][1] = {"id": 9, "type": "outer-uuid", "widgets_values": [],
+                             "inputs": [{"name": "model", "type": "MODEL", "link": 1}],
+                             "outputs": [{"name": "IMAGE", "type": "IMAGE", "links": [20]}]}
+        result = convert_ui(graph, schema)
+        self.assertEqual(set(result), {"5", "9:3:1", "9:3:2", "7"})
+        self.assertEqual(result["9:3:2"]["inputs"], {"model": ["5", 0], "cond": ["9:3:1", 0], "steps": 12})
+        self.assertEqual(result["7"]["inputs"]["images"], ["9:3:2", 0])
+
+    def test_subgraph_that_contains_itself_is_rejected(self):
+        graph, schema = self.subgraph_workflow()
+        sub = graph["definitions"]["subgraphs"][0]
+        sub["nodes"].append({"id": 4, "type": "sub-uuid", "widgets_values": ["x", 1], "inputs": [], "outputs": []})
+        with self.assertRaisesRegex(ConversionError, "contains itself"):
+            convert_ui(graph, schema)
+
+    def test_unpromoted_subgraph_inputs_keep_inner_values(self):
+        graph, schema = self.subgraph_workflow()
+        # Newer frontends list every input as a plain socket and save no values for unpromoted ones.
+        graph["nodes"][1]["widgets_values"] = None
+        graph["nodes"][1]["inputs"] = [{"name": "model", "type": "MODEL", "link": 1},
+                                       {"name": "prompt", "type": "STRING", "link": None},
+                                       {"name": "steps", "type": "INT", "link": None}]
+        result = convert_ui(graph, schema)
+        self.assertEqual(result["9:2"]["inputs"]["steps"], 5)
+        self.assertEqual(result["9:1"]["inputs"]["text"], "inner default")
+
     def test_dynamic_combo_sub_widgets(self):
         schema = {
             "SaveImageAdvanced": {"input": {"required": {
