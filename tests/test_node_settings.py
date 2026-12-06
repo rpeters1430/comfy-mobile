@@ -43,6 +43,19 @@ class NodeSettingsTests(unittest.TestCase):
         self.assertEqual({"name": "scale", "type": "float", "value": 2.5, "min": 0.0, "max": 100.0, "step": 0.01, "tip": "PAG strength"}, scale)
         self.assertEqual(["note", "enabled"], [f["name"] for f in groups["6"]["fields"]])  # no url, no one-line string
 
+    def test_plumbing_nodes_are_marked_advanced_unless_pinned(self):
+        g = graph()
+        g["7"] = {"class_type": "UltralyticsDetectorProvider", "inputs": {"model_name": "bbox/hand.pt"}}
+        g["8"] = {"class_type": "OllamaThing", "inputs": {"enabled": True}}
+        g["9"] = {"class_type": "PrimitiveStringMultiline", "inputs": {"value": "out/x"}, "_meta": {"title": "SFW Filename Prefix"}}
+        info = {**INFO, "OllamaThing": {"input": {"required": {"enabled": ["BOOLEAN", {"advanced": True}]}}}}
+        groups = {x["node"]: x for x in find_controls(g, info)["settings"]}
+        self.assertTrue(groups["7"]["advanced"])   # a known plumbing class
+        self.assertTrue(groups["8"]["advanced"])   # every field is flagged advanced in the schema
+        self.assertTrue(groups["9"]["advanced"])   # a text box titled like a file name
+        self.assertFalse(groups["3"]["advanced"])  # pinned with 📱, so shown even though it is a detector
+        self.assertFalse(groups["2"]["advanced"])
+
     def test_applies_settings_within_schema(self):
         g = graph()
         apply_controls(g, INFO, {}, {}, [], settings={"2": {"scale": 4}, "3": {"model_name": "bbox/hand.pt"}, "6": {"enabled": False, "note": "x"}})

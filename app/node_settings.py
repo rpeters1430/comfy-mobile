@@ -15,6 +15,11 @@ except ImportError:  # flat imports inside the Docker image
 SKIP_FIELD = re.compile(r"(^|_)(seed|noise_seed|control_after_generate|url|host|port|path|dir|directory|folder|"
                         r"filename|prefix|device|api_key|token)(_|$)", re.I)
 SKIP_CLASSES = {"LoadImage", "LoadImageMask", "SaveImage", "PreviewImage", "PreviewAny"}
+# Plumbing nodes whose settings are rarely changed from the phone: listed under "Advanced" instead of with the rest.
+ADVANCED_CLASSES = {"SAMLoader", "UltralyticsDetectorProvider", "VAEDecodeTiled", "VAEEncodeTiled", "RegexReplace",
+                    "PrepImageForClipVision", "IPAdapterUnifiedLoader", "LlamaSwapConnection", "OllamaConnectivity",
+                    "CLIPLoader", "DualCLIPLoader", "VAELoader", "CLIPVisionLoader", "easy cleanGpuUsed",
+                    "StringConcatenate", "ImageResize+", "ImageScaleToTotalPixels", "Logic NOT", "QwenImage21Cache"}
 # A node titled with this marker is pinned to the top of the phone's settings list (`📱 Hide` hides it instead).
 PIN = MARK
 MAX_TEXT = 10000
@@ -92,7 +97,7 @@ def find(graph: dict, object_info: dict, owned: set) -> list:
             continue
         if marker_role((node.get("_meta") or {}).get("title")) == "hide":
             continue
-        fields = []
+        fields, schema_advanced = [], []
         for name, value in node.get("inputs", {}).items():
             if (node_id, name) in owned or (node_id, "*") in owned or SKIP_FIELD.search(name):
                 continue
@@ -100,12 +105,17 @@ def find(graph: dict, object_info: dict, owned: set) -> list:
             found = _field(class_type, name, value, definition) if definition else None
             if found:
                 fields.append(found)
+                schema_advanced.append(isinstance(definition, list) and len(definition) > 1
+                                       and isinstance(definition[1], dict) and definition[1].get("advanced") is True)
         if not fields:
             continue
         title = (node.get("_meta") or {}).get("title") or object_info.get(class_type, {}).get("display_name") or class_type
         pinned = title.startswith(PIN)
+        # A text box titled like a file name or folder ("Filename Prefix") is plumbing too, like the SKIP_FIELD fields.
+        plumbing_title = class_type.startswith("PrimitiveString") and SKIP_FIELD.search(re.sub(r"\W+", "_", title))
+        advanced = not pinned and (class_type in ADVANCED_CLASSES or all(schema_advanced) or bool(plumbing_title))
         groups.append({"node": node_id, "class": class_type, "title": title.removeprefix(PIN).strip() or class_type,
-                       "pinned": pinned, "fields": fields})
+                       "pinned": pinned, "advanced": advanced, "fields": fields})
     return sorted(groups, key=lambda g: (not g["pinned"], _order(g["node"])))
 
 

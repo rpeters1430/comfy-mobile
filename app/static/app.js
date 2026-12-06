@@ -931,11 +931,18 @@ function renderControls() {
   const rest = groups.filter(g => !g.pinned);
   if (rest.length) {
     const changed = rest.filter(g => groupChanged(g)).length;
+    // Plumbing nodes (detectors, loaders, tiled VAE, text cleanup…) go last, folded, so the useful ones stand out.
+    const main = rest.filter(g => !g.advanced), advanced = rest.filter(g => g.advanced);
+    const advancedChanged = advanced.filter(g => groupChanged(g)).length;
+    const advancedBlock = advanced.length ? el('details', { class: 'controls node-settings', ontoggle: keepOpen('advanced'),
+      open: advanced.some(g => isNewGroup(g)) || openGroups.has('advanced') || null },
+      el('summary', {}, 'Advanced ', el('small', {}, `${advanced.length} nodes` + (advancedChanged ? ` · ${advancedChanged} changed` : ''))),
+      advanced.map(g => settingsGroup(g, false))) : null;
     rows.push(el('details', { class: 'controls node-settings', open: rest.some(g => isNewGroup(g)) || openGroups.has('*') || null, ontoggle: keepOpen('*') },
       el('summary', {}, 'All workflow settings ', el('small', {}, `${rest.length} nodes` + (changed ? ` · ${changed} changed` : ''))),
       el('small', { class: 'status', style: 'display:block;margin:4px 0 8px' },
         'Every setting in the workflow, grouped by node title. Title a node “📱 …” in ComfyUI to pin it to the top.'),
-      rest.map(g => settingsGroup(g, false))));
+      main.map(g => settingsGroup(g, false)), advancedBlock));
   }
 
   const reset = el('button', { class: 'ghost', type: 'button', style: 'margin-top:12px;width:100%' }, 'Reset settings to defaults');
