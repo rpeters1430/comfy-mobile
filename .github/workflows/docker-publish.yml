@@ -37,12 +37,18 @@ jobs:
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=ref,event=tag
             type=sha,prefix=sha-
+      # The layer cache would keep an old `apt-get upgrade` forever; a daily stamp re-runs it so Debian security
+      # fixes published since the last build are installed (and the scan below sees them).
+      - name: Security update stamp
+        id: stamp
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
       - name: Build for scanning
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           load: true
           tags: comfy-mobile:scan
+          build-args: SECURITY_UPDATES=${{ steps.stamp.outputs.day }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       # Fails on HIGH/CRITICAL findings that have a fix, so nothing fixable is published. Findings Debian or the
@@ -59,6 +65,7 @@ jobs:
         with:
           context: .
           push: true
+          build-args: SECURITY_UPDATES=${{ steps.stamp.outputs.day }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha

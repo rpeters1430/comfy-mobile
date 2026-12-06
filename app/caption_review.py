@@ -1,10 +1,10 @@
 """Split supported VLM caption workflows into preview and approved rendering graphs."""
 import copy
 try:
-    from app.workflow_controls import is_caption_node
+    from app.workflow_controls import caption_nodes
     from app.caption_safety import chain_end
 except ImportError:
-    from workflow_controls import is_caption_node
+    from workflow_controls import caption_nodes
     from caption_safety import chain_end
 
 
@@ -17,9 +17,9 @@ def link(value):
 
 
 def capability(graph, info):
-    nodes = [key for key, node in graph.items() if is_caption_node(node['class_type'], info)]
+    nodes = caption_nodes(graph, info)
     if len(nodes) != 1:
-        return {'supported': False, 'reason': 'Review needs exactly one supported caption node.'}
+        return {'supported': False, 'reason': 'Review needs exactly one caption node that runs'}
     key = nodes[0]
     outputs = info.get(graph[key]['class_type'], {}).get('output', [])
     if not outputs or outputs[0] != 'STRING':
@@ -67,6 +67,9 @@ def caption_graph(graph, info):
     return result
 
 
+TEXT_FIELDS = ('text', 'prompt', 'text_g', 'text_l')
+
+
 def trigger_target(graph, info):
     """The one linked text output every sampler's positive prompt is encoded from, or None.
 
@@ -80,8 +83,12 @@ def trigger_target(graph, info):
             continue
         seen.add(key)
         inputs = graph[key]['inputs']
-        if 'text' in inputs:
-            sources.add(tuple(inputs['text']) if link(inputs['text']) else None)
+        texts = [inputs[f] for f in TEXT_FIELDS if f in inputs]
+        if texts:
+            # An encoder's prompt text: `text` (CLIPTextEncode), `prompt` (Qwen Image and kin), or text_g/text_l
+            # (CLIPTextEncodeSDXL) when both read the same link.
+            same = all(t == texts[0] for t in texts) and link(texts[0])
+            sources.add(tuple(texts[0]) if same else None)
             continue
         for v in inputs.values():
             if link(v) and v[0] in graph:

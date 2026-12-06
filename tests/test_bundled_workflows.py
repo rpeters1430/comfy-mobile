@@ -14,7 +14,7 @@ _spec.loader.exec_module(check_workflows)
 class BundledWorkflowTests(unittest.TestCase):
     def test_workflows(self):
         files = sorted((ROOT / 'workflows').glob('*.json'))
-        self.assertEqual(len(files), 33)
+        self.assertEqual(len(files), 30)
         for path in files:
             with self.subTest(workflow=path.name):
                 obj = json.loads(path.read_text(encoding='utf-8'))

@@ -1,19 +1,19 @@
 {
-  "id": "2d447ebe-c65b-4503-8b0f-6754ea5ff52b",
+  "id": "7b0b6e12-c23d-4c31-92ba-5c8df7931f6f",
   "revision": 0,
   "last_node_id": 36,
-  "last_link_id": 69,
+  "last_link_id": 78,
   "nodes": [
     {
       "id": 1,
       "type": "LoadImage",
       "pos": [
-        40,
-        100
+        60,
+        140
       ],
       "size": [
-        282.798828125,
-        102
+        340,
+        360
       ],
       "flags": {},
       "order": 0,
@@ -43,42 +43,43 @@
           "localized_name": "IMAGE",
           "name": "IMAGE",
           "type": "IMAGE",
+          "slot_index": 0,
           "links": [
             1,
-            2,
-            3,
-            4
+            26,
+            31
           ]
         },
         {
           "localized_name": "MASK",
           "name": "MASK",
           "type": "MASK",
+          "slot_index": 1,
           "links": null
         }
       ],
-      "title": "1. Input Image",
+      "title": "1. Reference Image",
       "properties": {
         "Node name for S&R": "LoadImage"
       },
       "widgets_values": [
-        "owui_9834e58a7c8341eca18d79d6df3c1263.png",
+        "image_studio_438592ace0f1442cab3820da31504002.jpg",
         "image"
       ]
     },
     {
       "id": 2,
-      "type": "ImageScaleToTotalPixels",
+      "type": "Qwen3VLAbliteratedPromptPair",
       "pos": [
-        40,
-        520
+        440,
+        140
       ],
       "size": [
-        276.4927734375,
-        106
+        476.33359375,
+        886
       ],
       "flags": {},
-      "order": 7,
+      "order": 13,
       "mode": 0,
       "inputs": [
         {
@@ -88,350 +89,11 @@
           "link": 1
         },
         {
-          "localized_name": "upscale_method",
-          "name": "upscale_method",
-          "type": "COMBO",
-          "widget": {
-            "name": "upscale_method"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "megapixels",
-          "name": "megapixels",
-          "type": "FLOAT",
-          "widget": {
-            "name": "megapixels"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "resolution_steps",
-          "name": "resolution_steps",
-          "type": "INT",
-          "widget": {
-            "name": "resolution_steps"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "IMAGE",
-          "name": "IMAGE",
-          "type": "IMAGE",
-          "links": [
-            5
-          ]
-        }
-      ],
-      "title": "Match source aspect (size)",
-      "properties": {
-        "Node name for S&R": "ImageScaleToTotalPixels"
-      },
-      "widgets_values": [
-        "lanczos",
-        1,
-        64
-      ]
-    },
-    {
-      "id": 3,
-      "type": "GetImageSize",
-      "pos": [
-        40,
-        670
-      ],
-      "size": [
-        140,
-        66
-      ],
-      "flags": {},
-      "order": 10,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "image",
-          "name": "image",
-          "type": "IMAGE",
-          "link": 5
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "width",
-          "name": "width",
-          "type": "INT",
-          "links": [
-            6
-          ]
-        },
-        {
-          "localized_name": "height",
-          "name": "height",
-          "type": "INT",
-          "links": [
-            7
-          ]
-        },
-        {
-          "localized_name": "batch_size",
-          "name": "batch_size",
-          "type": "INT",
-          "links": null
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "GetImageSize"
-      }
-    },
-    {
-      "id": 4,
-      "type": "Load Booru Tagger",
-      "pos": [
-        40,
-        800
-      ],
-      "size": [
-        270,
-        118
-      ],
-      "flags": {},
-      "order": 1,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "model_name",
-          "name": "model_name",
-          "type": "COMBO",
-          "widget": {
-            "name": "model_name"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "tagger_model",
-          "name": "tagger_model",
-          "type": "TAGGER_MODEL",
-          "links": [
-            8
-          ]
-        },
-        {
-          "localized_name": "tagger_info",
-          "name": "tagger_info",
-          "type": "TAGGER_INFO",
-          "links": [
-            9
-          ]
-        },
-        {
-          "localized_name": "threshold",
-          "name": "threshold",
-          "type": "FLOAT",
-          "links": [
-            10
-          ]
-        },
-        {
-          "localized_name": "character_threshold",
-          "name": "character_threshold",
-          "type": "FLOAT",
-          "links": [
-            11
-          ]
-        }
-      ],
-      "title": "Load Booru Tagger (PixAI v1.0)",
-      "properties": {
-        "Node name for S&R": "Load Booru Tagger"
-      },
-      "widgets_values": [
-        "pixai-tagger-v1.0-fp16"
-      ]
-    },
-    {
-      "id": 5,
-      "type": "Booru Tagger",
-      "pos": [
-        40,
-        960
-      ],
-      "size": [
-        400,
-        316
-      ],
-      "flags": {},
-      "order": 8,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "tagger_model",
-          "name": "tagger_model",
-          "type": "TAGGER_MODEL",
-          "link": 8
-        },
-        {
-          "localized_name": "tagger_info",
-          "name": "tagger_info",
-          "type": "TAGGER_INFO",
-          "link": 9
-        },
-        {
-          "localized_name": "image",
-          "name": "image",
-          "type": "IMAGE",
-          "link": 2
-        },
-        {
-          "localized_name": "threshold",
-          "name": "threshold",
-          "type": "FLOAT",
-          "widget": {
-            "name": "threshold"
-          },
-          "link": 10
-        },
-        {
-          "localized_name": "character_threshold",
-          "name": "character_threshold",
-          "type": "FLOAT",
-          "widget": {
-            "name": "character_threshold"
-          },
-          "link": 11
-        },
-        {
-          "localized_name": "use_best_threshold",
-          "name": "use_best_threshold",
-          "type": "BOOLEAN",
-          "widget": {
-            "name": "use_best_threshold"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "trailing_comma",
-          "name": "trailing_comma",
-          "type": "BOOLEAN",
-          "widget": {
-            "name": "trailing_comma"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "sort_tags",
-          "name": "sort_tags",
-          "type": "BOOLEAN",
-          "widget": {
-            "name": "sort_tags"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "exclude_tags",
-          "name": "exclude_tags",
-          "type": "STRING",
-          "widget": {
-            "name": "exclude_tags"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "chunk_size",
-          "name": "chunk_size",
-          "type": "INT",
-          "widget": {
-            "name": "chunk_size"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "replace_underscore",
-          "name": "replace_underscore",
-          "type": "BOOLEAN",
-          "widget": {
-            "name": "replace_underscore"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "tags",
-          "name": "tags",
-          "shape": 6,
-          "type": "STRING",
-          "links": null
-        },
-        {
-          "localized_name": "general_tags",
-          "name": "general_tags",
-          "shape": 6,
-          "type": "STRING",
-          "links": []
-        },
-        {
-          "localized_name": "rating",
-          "name": "rating",
-          "shape": 6,
-          "type": "STRING",
-          "links": null
-        },
-        {
-          "localized_name": "character_tags",
-          "name": "character_tags",
-          "shape": 6,
-          "type": "STRING",
-          "links": [
-            13
-          ]
-        }
-      ],
-      "title": "Booru Tagger (PixAI v1.0)",
-      "properties": {
-        "Node name for S&R": "Booru Tagger"
-      },
-      "widgets_values": [
-        0.15,
-        0.24,
-        true,
-        false,
-        false,
-        "",
-        0,
-        true
-      ]
-    },
-    {
-      "id": 6,
-      "type": "Qwen3VLAbliteratedPromptPair",
-      "pos": [
-        480,
-        100
-      ],
-      "size": [
-        496.753515625,
-        886
-      ],
-      "flags": {},
-      "order": 11,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "image",
-          "name": "image",
-          "type": "IMAGE",
-          "link": 3
-        },
-        {
           "localized_name": "character_name",
           "name": "character_name",
           "shape": 7,
           "type": "STRING",
-          "link": 13
+          "link": 27
         },
         {
           "localized_name": "extra_options",
@@ -722,30 +384,34 @@
           "localized_name": "positive",
           "name": "positive",
           "type": "STRING",
+          "slot_index": 0,
           "links": [
-            19,
-            21
+            28,
+            50
           ]
         },
         {
           "localized_name": "negative",
           "name": "negative",
           "type": "STRING",
+          "slot_index": 1,
           "links": [
-            26
+            54
           ]
         },
         {
           "localized_name": "width",
           "name": "width",
           "type": "INT",
-          "links": null
+          "slot_index": 2,
+          "links": []
         },
         {
           "localized_name": "height",
           "name": "height",
           "type": "INT",
-          "links": null
+          "slot_index": 3,
+          "links": []
         }
       ],
       "title": "🧠 OLLAMA VISION CAPTION MODEL — NOT a generation model",
@@ -761,18 +427,18 @@
         "",
         "lowres, blurry, jpeg artifacts, watermark, signature, text, logo, bad anatomy, bad hands, extra fingers, missing fingers, deformed, disfigured, mutated, extra limbs, cropped, out of frame, worst quality, low quality",
         true,
-        400,
-        0,
+        300,
+        0.5,
         0.9,
         "SFW only",
         false,
         true,
         true,
         true,
+        true,
         false,
         false,
-        false,
-        false,
+        true,
         true,
         true,
         false,
@@ -784,54 +450,18 @@
       ]
     },
     {
-      "id": 7,
-      "type": "PreviewAny",
-      "pos": [
-        480,
-        1030
-      ],
-      "size": [
-        210,
-        122
-      ],
-      "flags": {},
-      "order": 18,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "source",
-          "name": "source",
-          "type": "*",
-          "link": 23
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "STRING",
-          "name": "STRING",
-          "type": "STRING",
-          "links": null
-        }
-      ],
-      "title": "Vision Caption Preview",
-      "properties": {
-        "Node name for S&R": "PreviewAny"
-      },
-      "widgets_values": []
-    },
-    {
-      "id": 8,
+      "id": 3,
       "type": "CheckpointLoaderSimple",
       "pos": [
-        1020,
-        100
+        880,
+        140
       ],
       "size": [
-        347.7359375,
+        821.726171875,
         98
       ],
       "flags": {},
-      "order": 2,
+      "order": 1,
       "mode": 0,
       "inputs": [
         {
@@ -849,266 +479,166 @@
           "localized_name": "MODEL",
           "name": "MODEL",
           "type": "MODEL",
+          "slot_index": 0,
           "links": [
-            14
+            17
           ]
         },
         {
           "localized_name": "CLIP",
           "name": "CLIP",
           "type": "CLIP",
+          "slot_index": 1,
           "links": [
-            15
+            18
           ]
         },
         {
           "localized_name": "VAE",
           "name": "VAE",
           "type": "VAE",
+          "slot_index": 2,
           "links": [
-            40,
+            11,
             44,
-            51,
-            56,
-            62
+            61,
+            66,
+            71
           ]
         }
       ],
-      "title": "✅ SDXL CHECKPOINT | sdxlPhotorealisticMix",
+      "title": "✅ SDXL / PONY XL CHECKPOINT ONLY | 3. SDXL Checkpoint (sdxlPhotorealisticMix / gonzalomoXL / URPM PonyXL)",
       "properties": {
         "Node name for S&R": "CheckpointLoaderSimple"
       },
       "widgets_values": [
-        "sdxlPhotorealisticMix_v10.safetensors"
-      ]
+        "SDXL\\juggernautXL_ragnarok.safetensors"
+      ],
+      "color": "#395c9a"
     },
     {
-      "id": 9,
-      "type": "LoraLoader",
+      "id": 4,
+      "type": "CLIPTextEncode",
       "pos": [
-        1020,
-        260
+        1380,
+        360
       ],
       "size": [
-        290.4380859375,
-        126
+        320,
+        130
       ],
       "flags": {},
-      "order": 9,
+      "order": 18,
       "mode": 0,
       "inputs": [
-        {
-          "localized_name": "model",
-          "name": "model",
-          "type": "MODEL",
-          "link": 14
-        },
         {
           "localized_name": "clip",
           "name": "clip",
           "type": "CLIP",
-          "link": 15
+          "link": 20
         },
         {
-          "localized_name": "lora_name",
-          "name": "lora_name",
-          "type": "COMBO",
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
           "widget": {
-            "name": "lora_name"
+            "name": "text"
           },
-          "link": null
-        },
-        {
-          "localized_name": "strength_model",
-          "name": "strength_model",
-          "type": "FLOAT",
-          "widget": {
-            "name": "strength_model"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "strength_clip",
-          "name": "strength_clip",
-          "type": "FLOAT",
-          "widget": {
-            "name": "strength_clip"
-          },
-          "link": null
+          "link": 51
         }
       ],
       "outputs": [
         {
-          "localized_name": "MODEL",
-          "name": "MODEL",
-          "type": "MODEL",
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "slot_index": 0,
           "links": [
-            16
-          ]
-        },
-        {
-          "localized_name": "CLIP",
-          "name": "CLIP",
-          "type": "CLIP",
-          "links": [
-            17
+            12,
+            38,
+            45,
+            72
           ]
         }
       ],
-      "title": "SDXL LoRA 1 (BetterFaces v1)",
+      "title": "Positive (from Qwen3-VL Abliterated)",
       "properties": {
-        "Node name for S&R": "LoraLoader"
+        "Node name for S&R": "CLIPTextEncode"
       },
       "widgets_values": [
-        "SDXL_BetterFaces-LoRA_v1.safetensors",
-        0.6,
-        0.6
-      ]
+        ""
+      ],
+      "color": "#232",
+      "bgcolor": "#353"
     },
     {
-      "id": 10,
-      "type": "LoraLoader",
+      "id": 5,
+      "type": "CLIPTextEncode",
       "pos": [
-        1020,
-        430
+        1380,
+        750
       ],
       "size": [
-        290.4380859375,
-        126
+        320,
+        130
       ],
       "flags": {},
-      "order": 12,
-      "mode": 4,
+      "order": 20,
+      "mode": 0,
       "inputs": [
-        {
-          "localized_name": "model",
-          "name": "model",
-          "type": "MODEL",
-          "link": 16
-        },
         {
           "localized_name": "clip",
           "name": "clip",
           "type": "CLIP",
-          "link": 17
+          "link": 21
         },
         {
-          "localized_name": "lora_name",
-          "name": "lora_name",
-          "type": "COMBO",
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
           "widget": {
-            "name": "lora_name"
+            "name": "text"
           },
-          "link": null
-        },
-        {
-          "localized_name": "strength_model",
-          "name": "strength_model",
-          "type": "FLOAT",
-          "widget": {
-            "name": "strength_model"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "strength_clip",
-          "name": "strength_clip",
-          "type": "FLOAT",
-          "widget": {
-            "name": "strength_clip"
-          },
-          "link": null
+          "link": 55
         }
       ],
       "outputs": [
         {
-          "localized_name": "MODEL",
-          "name": "MODEL",
-          "type": "MODEL",
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "slot_index": 0,
           "links": [
-            18
-          ]
-        },
-        {
-          "localized_name": "CLIP",
-          "name": "CLIP",
-          "type": "CLIP",
-          "links": [
-            24,
-            29,
-            43,
-            61
+            13,
+            39,
+            46,
+            73
           ]
         }
       ],
-      "title": "SDXL LoRA 2 (DetailedEyes v3)",
+      "title": "Negative (from Qwen3-VL Abliterated)",
       "properties": {
-        "Node name for S&R": "LoraLoader"
+        "Node name for S&R": "CLIPTextEncode"
       },
       "widgets_values": [
-        "DetailedEyes_V3.safetensors",
-        0.5,
-        0.5
-      ]
+        ""
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
     },
     {
-      "id": 11,
-      "type": "FreeOllamaVRAM",
-      "pos": [
-        1020,
-        600
-      ],
-      "size": [
-        163.4390625,
-        46
-      ],
-      "flags": {},
-      "order": 16,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "model",
-          "name": "model",
-          "type": "MODEL",
-          "link": 18
-        },
-        {
-          "localized_name": "after",
-          "name": "after",
-          "shape": 7,
-          "type": "*",
-          "link": 19
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "MODEL",
-          "name": "MODEL",
-          "type": "MODEL",
-          "links": [
-            42,
-            60,
-            67
-          ]
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "FreeOllamaVRAM"
-      }
-    },
-    {
-      "id": 12,
+      "id": 6,
       "type": "EmptyLatentImage",
       "pos": [
-        1020,
-        760
+        969.6414441189379,
+        656.4713962504854
       ],
       "size": [
-        296.2544921875,
+        380,
         106
       ],
       "flags": {},
-      "order": 13,
+      "order": 14,
       "mode": 0,
       "inputs": [
         {
@@ -1118,7 +648,7 @@
           "widget": {
             "name": "width"
           },
-          "link": 6
+          "link": 33
         },
         {
           "localized_name": "height",
@@ -1127,7 +657,7 @@
           "widget": {
             "name": "height"
           },
-          "link": 7
+          "link": 34
         },
         {
           "localized_name": "batch_size",
@@ -1144,12 +674,13 @@
           "localized_name": "LATENT",
           "name": "LATENT",
           "type": "LATENT",
+          "slot_index": 0,
           "links": [
-            33
+            14
           ]
         }
       ],
-      "title": "Empty Latent Image (Aspect-Matched)",
+      "title": "5. Latent Image (Aspect-Matched)",
       "properties": {
         "Node name for S&R": "EmptyLatentImage"
       },
@@ -1160,397 +691,43 @@
       ]
     },
     {
-      "id": 13,
-      "type": "PrimitiveStringMultiline",
-      "pos": [
-        1460,
-        100
-      ],
-      "size": [
-        400,
-        200
-      ],
-      "flags": {},
-      "order": 3,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "value",
-          "name": "value",
-          "type": "STRING",
-          "widget": {
-            "name": "value"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "STRING",
-          "name": "STRING",
-          "type": "STRING",
-          "links": [
-            20
-          ]
-        }
-      ],
-      "title": "Positive Prompt Prefix / Triggers",
-      "properties": {
-        "Node name for S&R": "PrimitiveStringMultiline"
-      },
-      "widgets_values": [
-        "masterpiece, highly detailed, photorealistic, 8k, "
-      ]
-    },
-    {
-      "id": 14,
-      "type": "StringConcatenate",
-      "pos": [
-        1460,
-        320
-      ],
-      "size": [
-        400,
-        200
-      ],
-      "flags": {},
-      "order": 14,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "string_a",
-          "name": "string_a",
-          "type": "STRING",
-          "widget": {
-            "name": "string_a"
-          },
-          "link": 20
-        },
-        {
-          "localized_name": "string_b",
-          "name": "string_b",
-          "type": "STRING",
-          "widget": {
-            "name": "string_b"
-          },
-          "link": 21
-        },
-        {
-          "localized_name": "delimiter",
-          "name": "delimiter",
-          "type": "STRING",
-          "widget": {
-            "name": "delimiter"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "STRING",
-          "name": "STRING",
-          "type": "STRING",
-          "links": [
-            22,
-            23
-          ]
-        }
-      ],
-      "title": "Combine Positive",
-      "properties": {
-        "Node name for S&R": "StringConcatenate"
-      },
-      "widgets_values": [
-        "",
-        "",
-        ""
-      ]
-    },
-    {
-      "id": 15,
-      "type": "CLIPTextEncode",
-      "pos": [
-        1460,
-        540
-      ],
-      "size": [
-        400,
-        200
-      ],
-      "flags": {},
-      "order": 17,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "clip",
-          "name": "clip",
-          "type": "CLIP",
-          "link": 24
-        },
-        {
-          "localized_name": "text",
-          "name": "text",
-          "type": "STRING",
-          "widget": {
-            "name": "text"
-          },
-          "link": 22
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "CONDITIONING",
-          "name": "CONDITIONING",
-          "type": "CONDITIONING",
-          "links": [
-            31,
-            36,
-            45,
-            63
-          ]
-        }
-      ],
-      "title": "Positive Conditioning",
-      "properties": {
-        "Node name for S&R": "CLIPTextEncode"
-      },
-      "widgets_values": [
-        ""
-      ]
-    },
-    {
-      "id": 16,
-      "type": "PrimitiveStringMultiline",
-      "pos": [
-        1460,
-        760
-      ],
-      "size": [
-        400,
-        200
-      ],
-      "flags": {},
-      "order": 4,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "value",
-          "name": "value",
-          "type": "STRING",
-          "widget": {
-            "name": "value"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "STRING",
-          "name": "STRING",
-          "type": "STRING",
-          "links": [
-            25
-          ]
-        }
-      ],
-      "title": "Custom Negative Text",
-      "properties": {
-        "Node name for S&R": "PrimitiveStringMultiline"
-      },
-      "widgets_values": [
-        ""
-      ]
-    },
-    {
-      "id": 17,
-      "type": "StringConcatenate",
-      "pos": [
-        1460,
-        980
-      ],
-      "size": [
-        400,
-        200
-      ],
-      "flags": {},
-      "order": 15,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "string_a",
-          "name": "string_a",
-          "type": "STRING",
-          "widget": {
-            "name": "string_a"
-          },
-          "link": 25
-        },
-        {
-          "localized_name": "string_b",
-          "name": "string_b",
-          "type": "STRING",
-          "widget": {
-            "name": "string_b"
-          },
-          "link": 26
-        },
-        {
-          "localized_name": "delimiter",
-          "name": "delimiter",
-          "type": "STRING",
-          "widget": {
-            "name": "delimiter"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "STRING",
-          "name": "STRING",
-          "type": "STRING",
-          "links": [
-            27,
-            28
-          ]
-        }
-      ],
-      "title": "Combine Negative",
-      "properties": {
-        "Node name for S&R": "StringConcatenate"
-      },
-      "widgets_values": [
-        "",
-        "",
-        ""
-      ]
-    },
-    {
-      "id": 18,
-      "type": "CLIPTextEncode",
-      "pos": [
-        1460,
-        1200
-      ],
-      "size": [
-        400,
-        200
-      ],
-      "flags": {},
-      "order": 19,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "clip",
-          "name": "clip",
-          "type": "CLIP",
-          "link": 29
-        },
-        {
-          "localized_name": "text",
-          "name": "text",
-          "type": "STRING",
-          "widget": {
-            "name": "text"
-          },
-          "link": 27
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "CONDITIONING",
-          "name": "CONDITIONING",
-          "type": "CONDITIONING",
-          "links": [
-            32,
-            37,
-            46,
-            64
-          ]
-        }
-      ],
-      "title": "Negative Conditioning",
-      "properties": {
-        "Node name for S&R": "CLIPTextEncode"
-      },
-      "widgets_values": [
-        ""
-      ]
-    },
-    {
-      "id": 19,
-      "type": "PreviewAny",
-      "pos": [
-        1460,
-        1420
-      ],
-      "size": [
-        210.4498046875,
-        122
-      ],
-      "flags": {},
-      "order": 20,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "source",
-          "name": "source",
-          "type": "*",
-          "link": 28
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "STRING",
-          "name": "STRING",
-          "type": "STRING",
-          "links": null
-        }
-      ],
-      "title": "Negative Caption Preview",
-      "properties": {
-        "Node name for S&R": "PreviewAny"
-      },
-      "widgets_values": []
-    },
-    {
-      "id": 20,
+      "id": 7,
       "type": "KSampler",
       "pos": [
-        1920,
-        100
+        1740,
+        140
       ],
       "size": [
-        378.401953125,
+        320,
         262
       ],
       "flags": {},
-      "order": 21,
+      "order": 22,
       "mode": 0,
       "inputs": [
         {
           "localized_name": "model",
           "name": "model",
           "type": "MODEL",
-          "link": 68
+          "link": 77
         },
         {
           "localized_name": "positive",
           "name": "positive",
           "type": "CONDITIONING",
-          "link": 31
+          "link": 12
         },
         {
           "localized_name": "negative",
           "name": "negative",
           "type": "CONDITIONING",
-          "link": 32
+          "link": 13
         },
         {
           "localized_name": "latent_image",
           "name": "latent_image",
           "type": "LATENT",
-          "link": 33
+          "link": 14
         },
         {
           "localized_name": "seed",
@@ -1612,17 +789,18 @@
           "localized_name": "LATENT",
           "name": "LATENT",
           "type": "LATENT",
+          "slot_index": 0,
           "links": [
-            50
+            60
           ]
         }
       ],
-      "title": "Base KSampler (30 steps, dpmpp_2m_sde / karras)",
+      "title": "6. KSampler",
       "properties": {
         "Node name for S&R": "KSampler"
       },
       "widgets_values": [
-        427728819192081,
+        114291438647026,
         "randomize",
         30,
         5.5,
@@ -1632,43 +810,824 @@
       ]
     },
     {
-      "id": 22,
-      "type": "KSampler",
+      "id": 8,
+      "type": "VAEDecode",
       "pos": [
-        1920,
-        690
+        2420,
+        140
       ],
       "size": [
-        317.3091796875,
-        262
+        210,
+        46
       ],
       "flags": {},
-      "order": 23,
+      "order": 25,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 40
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 11
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            41
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      }
+    },
+    {
+      "id": 9,
+      "type": "SaveImage",
+      "pos": [
+        3183.5497724841807,
+        167.10731960638532
+      ],
+      "size": [
+        420,
+        480
+      ],
+      "flags": {},
+      "order": 27,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 68
+        },
+        {
+          "localized_name": "filename_prefix",
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SaveImage"
+      },
+      "widgets_values": [
+        "SDXL_Image_to_Prompt"
+      ]
+    },
+    {
+      "id": 10,
+      "type": "PreviewAny",
+      "pos": [
+        60,
+        540
+      ],
+      "size": [
+        340,
+        160
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "source",
+          "name": "source",
+          "type": "*",
+          "link": 52
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "slot_index": 0,
+          "links": null
+        }
+      ],
+      "title": "Preview Generated Positive",
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 11,
+      "type": "PreviewAny",
+      "pos": [
+        60,
+        730
+      ],
+      "size": [
+        340,
+        160
+      ],
+      "flags": {},
+      "order": 21,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "source",
+          "name": "source",
+          "type": "*",
+          "link": 56
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "slot_index": 0,
+          "links": null
+        }
+      ],
+      "title": "Preview Generated Negative",
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 12,
+      "type": "LoraLoader",
+      "pos": [
+        880,
+        270
+      ],
+      "size": [
+        477.0103515625,
+        126
+      ],
+      "flags": {},
+      "order": 9,
       "mode": 0,
       "inputs": [
         {
           "localized_name": "model",
           "name": "model",
           "type": "MODEL",
-          "link": 69
+          "link": 17
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 18
+        },
+        {
+          "localized_name": "lora_name",
+          "name": "lora_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "lora_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "strength_model",
+          "name": "strength_model",
+          "type": "FLOAT",
+          "widget": {
+            "name": "strength_model"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "strength_clip",
+          "name": "strength_clip",
+          "type": "FLOAT",
+          "widget": {
+            "name": "strength_clip"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "slot_index": 0,
+          "links": [
+            24
+          ]
+        },
+        {
+          "localized_name": "CLIP",
+          "name": "CLIP",
+          "type": "CLIP",
+          "slot_index": 1,
+          "links": [
+            25
+          ]
+        }
+      ],
+      "title": "✅ SDXL / PONY XL LoRA only | 4a. SDXL LoRA 1 (BetterFaces v1)",
+      "properties": {
+        "Node name for S&R": "LoraLoader"
+      },
+      "widgets_values": [
+        "SDXL\\SDXL_BetterFaces-LoRA_v1.safetensors",
+        0.6,
+        0.6
+      ],
+      "color": "#395c9a"
+    },
+    {
+      "id": 13,
+      "type": "FreeOllamaVRAM",
+      "pos": [
+        460,
+        860
+      ],
+      "size": [
+        340,
+        60
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 22
+        },
+        {
+          "localized_name": "after",
+          "name": "after",
+          "shape": 7,
+          "type": "*",
+          "link": 28
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "slot_index": 0,
+          "links": [
+            42,
+            69,
+            76
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "FreeOllamaVRAM"
+      }
+    },
+    {
+      "id": 14,
+      "type": "LoraLoader",
+      "pos": [
+        880,
+        425
+      ],
+      "size": [
+        491.8306640625,
+        126
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 4,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 24
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 25
+        },
+        {
+          "localized_name": "lora_name",
+          "name": "lora_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "lora_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "strength_model",
+          "name": "strength_model",
+          "type": "FLOAT",
+          "widget": {
+            "name": "strength_model"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "strength_clip",
+          "name": "strength_clip",
+          "type": "FLOAT",
+          "widget": {
+            "name": "strength_clip"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "slot_index": 0,
+          "links": [
+            22
+          ]
+        },
+        {
+          "localized_name": "CLIP",
+          "name": "CLIP",
+          "type": "CLIP",
+          "slot_index": 1,
+          "links": [
+            20,
+            21,
+            43,
+            70
+          ]
+        }
+      ],
+      "title": "4b. Pony LoRA 2 (Jill Valentine) [Bypassed]",
+      "properties": {
+        "Node name for S&R": "LoraLoader"
+      },
+      "widgets_values": [
+        "Pony\\JillValentinefromResidentEvil_1600_steps_00001_.safetensors",
+        0.6,
+        0.6
+      ],
+      "color": "#395c9a"
+    },
+    {
+      "id": 15,
+      "type": "Booru Tagger",
+      "pos": [
+        440,
+        1090
+      ],
+      "size": [
+        350,
+        340
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "tagger_model",
+          "name": "tagger_model",
+          "type": "TAGGER_MODEL",
+          "link": 29
+        },
+        {
+          "localized_name": "tagger_info",
+          "name": "tagger_info",
+          "type": "TAGGER_INFO",
+          "link": 30
+        },
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 26
+        },
+        {
+          "localized_name": "threshold",
+          "name": "threshold",
+          "type": "FLOAT",
+          "widget": {
+            "name": "threshold"
+          },
+          "link": 58
+        },
+        {
+          "localized_name": "character_threshold",
+          "name": "character_threshold",
+          "type": "FLOAT",
+          "widget": {
+            "name": "character_threshold"
+          },
+          "link": 59
+        },
+        {
+          "localized_name": "use_best_threshold",
+          "name": "use_best_threshold",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "use_best_threshold"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "trailing_comma",
+          "name": "trailing_comma",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "trailing_comma"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sort_tags",
+          "name": "sort_tags",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "sort_tags"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "exclude_tags",
+          "name": "exclude_tags",
+          "type": "STRING",
+          "widget": {
+            "name": "exclude_tags"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "chunk_size",
+          "name": "chunk_size",
+          "type": "INT",
+          "widget": {
+            "name": "chunk_size"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "replace_underscore",
+          "name": "replace_underscore",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "replace_underscore"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "tags",
+          "name": "tags",
+          "shape": 6,
+          "type": "STRING",
+          "slot_index": 0,
+          "links": null
+        },
+        {
+          "localized_name": "general_tags",
+          "name": "general_tags",
+          "shape": 6,
+          "type": "STRING",
+          "slot_index": 1,
+          "links": []
+        },
+        {
+          "localized_name": "rating",
+          "name": "rating",
+          "shape": 6,
+          "type": "STRING",
+          "slot_index": 2,
+          "links": null
+        },
+        {
+          "localized_name": "character_tags",
+          "name": "character_tags",
+          "shape": 6,
+          "type": "STRING",
+          "slot_index": 3,
+          "links": [
+            27
+          ]
+        }
+      ],
+      "title": "Booru Tagger (PixAI v1.0)",
+      "properties": {
+        "Node name for S&R": "Booru Tagger"
+      },
+      "widgets_values": [
+        0.5,
+        0.45,
+        true,
+        false,
+        true,
+        "",
+        0,
+        true
+      ]
+    },
+    {
+      "id": 16,
+      "type": "MarkdownNote",
+      "pos": [
+        -620,
+        -500
+      ],
+      "size": [
+        490,
+        230
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Optimized pack — read first",
+      "properties": {
+        "Node name for S&R": "MarkdownNote"
+      },
+      "widgets_values": [
+        "# ComfyUI Studio — compatibility/optimization notes\nWD14 tagging is supplementary and does not modify the Qwen captions or generated output. For character detection, inspect the WD14 tags. High-confidence matches can be applied manually, or integrated programmatically into ComfyUI Studio later. This graph intentionally retains original model files, sampler settings, and FreeOllamaVRAM hooks. Qwen captioner verified operational on LM Studio (localhost:1234); automatic input downscaling prevents HTTP 400 context-overflow errors. LoRA 2 (Jill Valentine) is bypassed by default to avoid contaminating non-Jill reference images."
+      ],
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 17,
+      "type": "MarkdownNote",
+      "pos": [
+        -630,
+        -920
+      ],
+      "size": [
+        730,
+        380
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "MODEL GUIDE — SDXL / PONY XL — READ BEFORE SELECTING",
+      "properties": {},
+      "widgets_values": [
+        "# MODEL FAMILY: SDXL / PONY XL\n\n**Compatible model examples / model location:**\nsdxlPhotorealisticMix_v10.safetensors / gonzalomoXLFluxPony_v70PhotoXL.safetensors\n\n**Important:** SDXL/Pony LoRAs only; do not select SD 1.5 checkpoints or Krea DiT files.\n\n**Ollama caption model vs image model:** In `Qwen3VLAbliteratedPromptPair`, `joycaption-beta:latest` is an **Ollama image-analysis model**, not your generation checkpoint.\n\n**ComfyUI limitation:** Standard dropdowns still list all matching file types from shared folders; this note and labeled loader indicate what is appropriate, but do not restrict dropdown contents."
+      ],
+      "color": "#222",
+      "bgcolor": "#161616"
+    },
+    {
+      "id": 18,
+      "type": "Load Booru Tagger",
+      "pos": [
+        440,
+        960
+      ],
+      "size": [
+        350,
+        118
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model_name",
+          "name": "model_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "model_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "tagger_model",
+          "name": "tagger_model",
+          "type": "TAGGER_MODEL",
+          "slot_index": 0,
+          "links": [
+            29
+          ]
+        },
+        {
+          "localized_name": "tagger_info",
+          "name": "tagger_info",
+          "type": "TAGGER_INFO",
+          "slot_index": 1,
+          "links": [
+            30
+          ]
+        },
+        {
+          "localized_name": "threshold",
+          "name": "threshold",
+          "type": "FLOAT",
+          "slot_index": 2,
+          "links": [
+            58
+          ]
+        },
+        {
+          "localized_name": "character_threshold",
+          "name": "character_threshold",
+          "type": "FLOAT",
+          "slot_index": 3,
+          "links": [
+            59
+          ]
+        }
+      ],
+      "title": "Load Booru Tagger (PixAI v1.0)",
+      "properties": {
+        "Node name for S&R": "Load Booru Tagger"
+      },
+      "widgets_values": [
+        "pixai-tagger-v1.0-fp16"
+      ]
+    },
+    {
+      "id": 19,
+      "type": "ImageScaleToTotalPixels",
+      "pos": [
+        72.74523270841425,
+        561.699377326243
+      ],
+      "size": [
+        315,
+        106
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 31
+        },
+        {
+          "localized_name": "upscale_method",
+          "name": "upscale_method",
+          "type": "COMBO",
+          "widget": {
+            "name": "upscale_method"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "megapixels",
+          "name": "megapixels",
+          "type": "FLOAT",
+          "widget": {
+            "name": "megapixels"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "resolution_steps",
+          "name": "resolution_steps",
+          "type": "INT",
+          "widget": {
+            "name": "resolution_steps"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            32
+          ]
+        }
+      ],
+      "title": "Match source aspect (size)",
+      "properties": {
+        "Node name for S&R": "ImageScaleToTotalPixels"
+      },
+      "widgets_values": [
+        "lanczos",
+        1,
+        64
+      ]
+    },
+    {
+      "id": 20,
+      "type": "GetImageSize",
+      "pos": [
+        60,
+        710
+      ],
+      "size": [
+        220,
+        90
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 32
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": [
+            33
+          ]
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": [
+            34
+          ]
+        },
+        {
+          "localized_name": "batch_size",
+          "name": "batch_size",
+          "type": "INT",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "GetImageSize"
+      }
+    },
+    {
+      "id": 22,
+      "type": "KSampler",
+      "pos": [
+        2100,
+        270
+      ],
+      "size": [
+        270,
+        262
+      ],
+      "flags": {},
+      "order": 24,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 78
         },
         {
           "localized_name": "positive",
           "name": "positive",
           "type": "CONDITIONING",
-          "link": 36
+          "link": 38
         },
         {
           "localized_name": "negative",
           "name": "negative",
           "type": "CONDITIONING",
-          "link": 37
+          "link": 39
         },
         {
           "localized_name": "latent_image",
           "name": "latent_image",
           "type": "LATENT",
-          "link": 57
+          "link": 67
         },
         {
           "localized_name": "seed",
@@ -1731,73 +1690,30 @@
           "name": "LATENT",
           "type": "LATENT",
           "links": [
-            39
+            40
           ]
         }
       ],
-      "title": "Hi-Res KSampler (20 steps, denoise 0.38)",
+      "title": "7b. Hi-Res KSampler",
       "properties": {
         "Node name for S&R": "KSampler"
       },
       "widgets_values": [
-        395052966589849,
+        1084085935896932,
         "randomize",
-        20,
+        15,
         5.5,
         "dpmpp_2m_sde",
         "karras",
-        0.33
+        0.35
       ]
     },
     {
       "id": 23,
-      "type": "VAEDecode",
-      "pos": [
-        1920,
-        1110
-      ],
-      "size": [
-        197.81015625,
-        46
-      ],
-      "flags": {},
-      "order": 24,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "samples",
-          "name": "samples",
-          "type": "LATENT",
-          "link": 39
-        },
-        {
-          "localized_name": "vae",
-          "name": "vae",
-          "type": "VAE",
-          "link": 40
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "IMAGE",
-          "name": "IMAGE",
-          "type": "IMAGE",
-          "links": [
-            41
-          ]
-        }
-      ],
-      "title": "Decode Latent to Image",
-      "properties": {
-        "Node name for S&R": "VAEDecode"
-      }
-    },
-    {
-      "id": 24,
       "type": "UltralyticsDetectorProvider",
       "pos": [
-        2380,
-        100
+        2420,
+        260
       ],
       "size": [
         279.0767578125,
@@ -1842,18 +1758,18 @@
       ]
     },
     {
-      "id": 25,
+      "id": 24,
       "type": "FaceDetailer",
       "pos": [
-        2380,
-        240
+        2740,
+        140
       ],
       "size": [
         400,
         960
       ],
       "flags": {},
-      "order": 25,
+      "order": 26,
       "mode": 0,
       "inputs": [
         {
@@ -2189,7 +2105,7 @@
           "name": "image",
           "type": "IMAGE",
           "links": [
-            65
+            74
           ]
         },
         {
@@ -2226,27 +2142,26 @@
           "links": null
         }
       ],
-      "title": "FaceDetailer (Optional Refinement)",
       "properties": {
         "Node name for S&R": "FaceDetailer"
       },
       "widgets_values": [
-        512,
+        768,
         true,
         1024,
-        1027179119370307,
+        506884738123913,
         "randomize",
         20,
         5.5,
         "dpmpp_2m_sde",
         "karras",
-        0.4,
+        0.35,
         5,
         true,
         true,
         0.5,
         10,
-        3,
+        2,
         "center-1",
         0,
         0.93,
@@ -2263,128 +2178,225 @@
       ]
     },
     {
-      "id": 26,
-      "type": "ImageCompare",
+      "id": 25,
+      "type": "StringConcatenate",
       "pos": [
-        2866.6046849854965,
-        787.7677394471934
+        1380,
+        250
       ],
       "size": [
-        400,
-        350
+        320,
+        166
       ],
       "flags": {},
-      "order": 26,
+      "order": 16,
       "mode": 0,
       "inputs": [
         {
-          "localized_name": "image_a",
-          "name": "image_a",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": 4
-        },
-        {
-          "localized_name": "image_b",
-          "name": "image_b",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": 58
-        },
-        {
-          "localized_name": "compare_view",
-          "name": "compare_view",
-          "type": "IMAGECOMPARE",
-          "widget": {
-            "name": "compare_view"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [],
-      "title": "Compare Input vs Output",
-      "properties": {
-        "Node name for S&R": "ImageCompare"
-      },
-      "widgets_values": []
-    },
-    {
-      "id": 27,
-      "type": "SaveImage",
-      "pos": [
-        2380,
-        1280
-      ],
-      "size": [
-        270,
-        58
-      ],
-      "flags": {},
-      "order": 27,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "images",
-          "name": "images",
-          "type": "IMAGE",
-          "link": 59
-        },
-        {
-          "localized_name": "filename_prefix",
-          "name": "filename_prefix",
+          "localized_name": "string_a",
+          "name": "string_a",
           "type": "STRING",
           "widget": {
-            "name": "filename_prefix"
+            "name": "string_a"
+          },
+          "link": 49
+        },
+        {
+          "localized_name": "string_b",
+          "name": "string_b",
+          "type": "STRING",
+          "widget": {
+            "name": "string_b"
+          },
+          "link": 50
+        },
+        {
+          "localized_name": "delimiter",
+          "name": "delimiter",
+          "type": "STRING",
+          "widget": {
+            "name": "delimiter"
           },
           "link": null
         }
       ],
       "outputs": [
         {
-          "localized_name": "images",
-          "name": "images",
-          "type": "IMAGE",
-          "links": null
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            51,
+            52
+          ]
         }
       ],
-      "title": "Save Final Image",
+      "title": "Combine Prompt",
       "properties": {
-        "Node name for S&R": "SaveImage"
+        "Node name for S&R": "StringConcatenate"
       },
       "widgets_values": [
-        "SDXL_JoyCaption_HiRes"
+        "",
+        "",
+        ""
       ]
     },
     {
-      "id": 28,
-      "type": "MarkdownNote",
+      "id": 26,
+      "type": "PrimitiveStringMultiline",
       "pos": [
-        40,
-        -450
+        1380,
+        120
       ],
       "size": [
-        700,
-        360
+        320,
+        110
       ],
       "flags": {},
       "order": 6,
       "mode": 0,
-      "inputs": [],
-      "outputs": [],
-      "title": "SDXL Best Quality Guide & Triggers",
-      "properties": {},
-      "widgets_values": [
-        "# SDXL Best Quality Image-to-Prompt-to-Image Guide\n\n### Architecture:\n- **Vision Captioner**: Ollama `joycaption-beta:latest` paired with PixAI Booru Tagger.\n- **Model Engine**: `sdxlPhotorealisticMix_v10.safetensors` (supports Pony & SDXL checkpoints).\n- **LoRA Stack**: `SDXL_BetterFaces-LoRA_v1` (0.6) + `DetailedEyes_V3` (0.5).\n- **Quality Pipeline**:\n  - Stage 1: Base KSampler (30 steps, dpmpp_2m_sde / karras, CFG 5.5).\n  - Stage 2: Latent Upscale 1.25x + Hi-Res KSampler (20 steps, denoise 0.38) for micro-textures.\n  - Stage 3: FaceDetailer (Ultralytics YOLOv8m face bbox detector) — bypassable with 1 click.\n  - Stage 4: Side-by-side ImageCompare with input image."
+      "inputs": [
+        {
+          "localized_name": "value",
+          "name": "value",
+          "type": "STRING",
+          "widget": {
+            "name": "value"
+          },
+          "link": null
+        }
       ],
-      "color": "#432",
-      "bgcolor": "#653"
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            49
+          ]
+        }
+      ],
+      "title": "Custom Style / Triggers (Prefix)",
+      "properties": {
+        "Node name for S&R": "PrimitiveStringMultiline"
+      },
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 27,
+      "type": "PrimitiveStringMultiline",
+      "pos": [
+        1380,
+        520
+      ],
+      "size": [
+        320,
+        100
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "value",
+          "name": "value",
+          "type": "STRING",
+          "widget": {
+            "name": "value"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            53
+          ]
+        }
+      ],
+      "title": "Custom Negative Text",
+      "properties": {
+        "Node name for S&R": "PrimitiveStringMultiline"
+      },
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 28,
+      "type": "StringConcatenate",
+      "pos": [
+        1380,
+        640
+      ],
+      "size": [
+        320,
+        166
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "string_a",
+          "name": "string_a",
+          "type": "STRING",
+          "widget": {
+            "name": "string_a"
+          },
+          "link": 53
+        },
+        {
+          "localized_name": "string_b",
+          "name": "string_b",
+          "type": "STRING",
+          "widget": {
+            "name": "string_b"
+          },
+          "link": 54
+        },
+        {
+          "localized_name": "delimiter",
+          "name": "delimiter",
+          "type": "STRING",
+          "widget": {
+            "name": "delimiter"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            55,
+            56
+          ]
+        }
+      ],
+      "title": "Combine Negative",
+      "properties": {
+        "Node name for S&R": "StringConcatenate"
+      },
+      "widgets_values": [
+        "",
+        "",
+        ""
+      ]
     },
     {
       "id": 29,
       "type": "VAEDecode",
       "pos": [
-        3366.6046849854965,
-        -450
+        3703.5497724841807,
+        -920
       ],
       "size": [
         210,
@@ -2398,13 +2410,13 @@
           "localized_name": "samples",
           "name": "samples",
           "type": "LATENT",
-          "link": 50
+          "link": 60
         },
         {
           "localized_name": "vae",
           "name": "vae",
           "type": "VAE",
-          "link": 51
+          "link": 61
         }
       ],
       "outputs": [
@@ -2413,7 +2425,7 @@
           "name": "IMAGE",
           "type": "IMAGE",
           "links": [
-            53
+            63
           ]
         }
       ],
@@ -2427,8 +2439,8 @@
       "id": 30,
       "type": "UpscaleModelLoader",
       "pos": [
-        3366.6046849854965,
-        -334
+        3703.5497724841807,
+        -804
       ],
       "size": [
         270,
@@ -2444,7 +2456,7 @@
           "name": "UPSCALE_MODEL",
           "type": "UPSCALE_MODEL",
           "links": [
-            52
+            62
           ]
         }
       ],
@@ -2460,8 +2472,8 @@
       "id": 31,
       "type": "ImageUpscaleWithModel",
       "pos": [
-        3366.6046849854965,
-        -204
+        3703.5497724841807,
+        -674
       ],
       "size": [
         240,
@@ -2475,13 +2487,13 @@
           "localized_name": "upscale_model",
           "name": "upscale_model",
           "type": "UPSCALE_MODEL",
-          "link": 52
+          "link": 62
         },
         {
           "localized_name": "image",
           "name": "image",
           "type": "IMAGE",
-          "link": 53
+          "link": 63
         }
       ],
       "outputs": [
@@ -2490,7 +2502,7 @@
           "name": "IMAGE",
           "type": "IMAGE",
           "links": [
-            54
+            64
           ]
         }
       ],
@@ -2504,8 +2516,8 @@
       "id": 32,
       "type": "ImageScaleBy",
       "pos": [
-        3366.6046849854965,
-        -88
+        3703.5497724841807,
+        -558
       ],
       "size": [
         270,
@@ -2519,7 +2531,7 @@
           "localized_name": "image",
           "name": "image",
           "type": "IMAGE",
-          "link": 54
+          "link": 64
         }
       ],
       "outputs": [
@@ -2528,7 +2540,7 @@
           "name": "IMAGE",
           "type": "IMAGE",
           "links": [
-            55
+            65
           ]
         }
       ],
@@ -2545,8 +2557,8 @@
       "id": 33,
       "type": "VAEEncode",
       "pos": [
-        3366.6046849854965,
-        64
+        3703.5497724841807,
+        -406
       ],
       "size": [
         210,
@@ -2560,13 +2572,13 @@
           "localized_name": "pixels",
           "name": "pixels",
           "type": "IMAGE",
-          "link": 55
+          "link": 65
         },
         {
           "localized_name": "vae",
           "name": "vae",
           "type": "VAE",
-          "link": 56
+          "link": 66
         }
       ],
       "outputs": [
@@ -2575,7 +2587,7 @@
           "name": "LATENT",
           "type": "LATENT",
           "links": [
-            57
+            67
           ]
         }
       ],
@@ -2589,8 +2601,8 @@
       "id": 34,
       "type": "UltralyticsDetectorProvider",
       "pos": [
-        3366.6046849854965,
-        180
+        3703.5497724841807,
+        -290
       ],
       "size": [
         279.0767578125,
@@ -2616,7 +2628,7 @@
           "name": "BBOX_DETECTOR",
           "type": "BBOX_DETECTOR",
           "links": [
-            66
+            75
           ]
         },
         {
@@ -2638,58 +2650,58 @@
       "id": 35,
       "type": "FaceDetailer",
       "pos": [
-        3366.6046849854965,
-        328
+        3703.5497724841807,
+        -142
       ],
       "size": [
         400,
         960
       ],
       "flags": {},
-      "order": 25,
+      "order": 26,
       "mode": 0,
       "inputs": [
         {
           "localized_name": "image",
           "name": "image",
           "type": "IMAGE",
-          "link": 65
+          "link": 74
         },
         {
           "localized_name": "model",
           "name": "model",
           "type": "MODEL",
-          "link": 60
+          "link": 69
         },
         {
           "localized_name": "clip",
           "name": "clip",
           "type": "CLIP",
-          "link": 61
+          "link": 70
         },
         {
           "localized_name": "vae",
           "name": "vae",
           "type": "VAE",
-          "link": 62
+          "link": 71
         },
         {
           "localized_name": "positive",
           "name": "positive",
           "type": "CONDITIONING",
-          "link": 63
+          "link": 72
         },
         {
           "localized_name": "negative",
           "name": "negative",
           "type": "CONDITIONING",
-          "link": 64
+          "link": 73
         },
         {
           "localized_name": "bbox_detector",
           "name": "bbox_detector",
           "type": "BBOX_DETECTOR",
-          "link": 66
+          "link": 75
         },
         {
           "localized_name": "sam_model_opt",
@@ -2982,8 +2994,7 @@
           "name": "image",
           "type": "IMAGE",
           "links": [
-            58,
-            59
+            68
           ]
         },
         {
@@ -3020,7 +3031,6 @@
           "links": null
         }
       ],
-      "title": "Hand Detailer",
       "properties": {
         "Node name for S&R": "FaceDetailer"
       },
@@ -3028,7 +3038,7 @@
         512,
         true,
         1024,
-        1027179119370307,
+        506884738123913,
         "randomize",
         20,
         5.5,
@@ -3054,14 +3064,15 @@
         20,
         false,
         false
-      ]
+      ],
+      "title": "Hand Detailer"
     },
     {
       "id": 36,
       "type": "PerturbedAttentionGuidance",
       "pos": [
-        3366.6046849854965,
-        1358
+        3703.5497724841807,
+        888
       ],
       "size": [
         330,
@@ -3075,7 +3086,7 @@
           "localized_name": "model",
           "name": "model",
           "type": "MODEL",
-          "link": 67
+          "link": 76
         }
       ],
       "outputs": [
@@ -3084,8 +3095,8 @@
           "name": "MODEL",
           "type": "MODEL",
           "links": [
-            68,
-            69
+            77,
+            78
           ]
         }
       ],
@@ -3108,351 +3119,343 @@
       "IMAGE"
     ],
     [
-      2,
-      1,
-      0,
-      5,
-      2,
-      "IMAGE"
-    ],
-    [
-      3,
-      1,
-      0,
-      6,
-      0,
-      "IMAGE"
-    ],
-    [
-      4,
-      1,
-      0,
-      26,
-      0,
-      "IMAGE"
-    ],
-    [
-      5,
-      2,
-      0,
-      3,
-      0,
-      "IMAGE"
-    ],
-    [
-      6,
-      3,
-      0,
-      12,
-      0,
-      "INT"
-    ],
-    [
-      7,
-      3,
-      1,
-      12,
-      1,
-      "INT"
-    ],
-    [
-      8,
-      4,
-      0,
-      5,
-      0,
-      "TAGGER_MODEL"
-    ],
-    [
-      9,
-      4,
-      1,
-      5,
-      1,
-      "TAGGER_INFO"
-    ],
-    [
-      10,
-      4,
-      2,
-      5,
-      3,
-      "FLOAT"
-    ],
-    [
       11,
-      4,
       3,
-      5,
+      2,
+      8,
+      1,
+      "VAE"
+    ],
+    [
+      12,
       4,
-      "FLOAT"
+      0,
+      7,
+      1,
+      "CONDITIONING"
     ],
     [
       13,
       5,
-      3,
-      6,
-      1,
-      "STRING"
+      0,
+      7,
+      2,
+      "CONDITIONING"
     ],
     [
       14,
-      8,
+      6,
       0,
-      9,
-      0,
-      "MODEL"
-    ],
-    [
-      15,
-      8,
-      1,
-      9,
-      1,
-      "CLIP"
-    ],
-    [
-      16,
-      9,
-      0,
-      10,
-      0,
-      "MODEL"
+      7,
+      3,
+      "LATENT"
     ],
     [
       17,
-      9,
-      1,
-      10,
-      1,
-      "CLIP"
-    ],
-    [
-      18,
-      10,
+      3,
       0,
-      11,
+      12,
       0,
       "MODEL"
     ],
     [
-      19,
-      6,
-      0,
-      11,
+      18,
+      3,
       1,
-      "STRING"
+      12,
+      1,
+      "CLIP"
     ],
     [
-      20,
-      13,
+      24,
+      12,
       0,
       14,
       0,
-      "STRING"
+      "MODEL"
     ],
     [
-      21,
-      6,
-      0,
+      25,
+      12,
+      1,
       14,
       1,
-      "STRING"
+      "CLIP"
     ],
     [
       22,
       14,
       0,
-      15,
-      1,
-      "STRING"
+      13,
+      0,
+      "MODEL"
     ],
     [
-      23,
+      20,
       14,
-      0,
-      7,
-      0,
-      "STRING"
-    ],
-    [
-      24,
-      10,
       1,
-      15,
+      4,
       0,
       "CLIP"
     ],
     [
-      25,
-      16,
+      21,
+      14,
+      1,
+      5,
       0,
-      17,
-      0,
-      "STRING"
+      "CLIP"
     ],
     [
       26,
-      6,
       1,
-      17,
-      1,
-      "STRING"
+      0,
+      15,
+      2,
+      "IMAGE"
     ],
     [
       27,
-      17,
-      0,
-      18,
+      15,
+      3,
+      2,
       1,
       "STRING"
     ],
     [
       28,
-      17,
+      2,
       0,
-      19,
-      0,
-      "STRING"
+      13,
+      1,
+      "*"
     ],
     [
       29,
-      10,
-      1,
       18,
       0,
-      "CLIP"
+      15,
+      0,
+      "TAGGER_MODEL"
+    ],
+    [
+      30,
+      18,
+      1,
+      15,
+      1,
+      "TAGGER_INFO"
     ],
     [
       31,
-      15,
-      0,
-      20,
       1,
-      "CONDITIONING"
+      0,
+      19,
+      0,
+      "IMAGE"
     ],
     [
       32,
-      18,
+      19,
       0,
       20,
-      2,
-      "CONDITIONING"
+      0,
+      "IMAGE"
     ],
     [
       33,
-      12,
-      0,
       20,
-      3,
-      "LATENT"
+      0,
+      6,
+      0,
+      "INT"
     ],
     [
-      36,
-      15,
+      34,
+      20,
+      1,
+      6,
+      1,
+      "INT"
+    ],
+    [
+      38,
+      4,
       0,
       22,
       1,
-      "CONDITIONING"
-    ],
-    [
-      37,
-      18,
-      0,
-      22,
-      2,
       "CONDITIONING"
     ],
     [
       39,
+      5,
+      0,
+      22,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      40,
       22,
       0,
-      23,
+      8,
       0,
       "LATENT"
     ],
     [
-      40,
-      8,
-      2,
-      23,
-      1,
-      "VAE"
-    ],
-    [
       41,
-      23,
+      8,
       0,
-      25,
+      24,
       0,
       "IMAGE"
     ],
     [
       42,
-      11,
+      13,
       0,
-      25,
+      24,
       1,
       "MODEL"
     ],
     [
       43,
-      10,
+      14,
       1,
-      25,
+      24,
       2,
       "CLIP"
     ],
     [
       44,
-      8,
+      3,
       2,
-      25,
+      24,
       3,
       "VAE"
     ],
     [
       45,
-      15,
+      4,
       0,
-      25,
+      24,
       4,
       "CONDITIONING"
     ],
     [
       46,
-      18,
+      5,
       0,
-      25,
+      24,
       5,
       "CONDITIONING"
     ],
     [
       47,
-      24,
+      23,
       0,
-      25,
+      24,
       6,
       "BBOX_DETECTOR"
     ],
     [
+      49,
+      26,
+      0,
+      25,
+      0,
+      "STRING"
+    ],
+    [
       50,
-      20,
+      2,
+      0,
+      25,
+      1,
+      "STRING"
+    ],
+    [
+      51,
+      25,
+      0,
+      4,
+      1,
+      "STRING"
+    ],
+    [
+      52,
+      25,
+      0,
+      10,
+      0,
+      "STRING"
+    ],
+    [
+      53,
+      27,
+      0,
+      28,
+      0,
+      "STRING"
+    ],
+    [
+      54,
+      2,
+      1,
+      28,
+      1,
+      "STRING"
+    ],
+    [
+      55,
+      28,
+      0,
+      5,
+      1,
+      "STRING"
+    ],
+    [
+      56,
+      28,
+      0,
+      11,
+      0,
+      "STRING"
+    ],
+    [
+      58,
+      18,
+      2,
+      15,
+      3,
+      "FLOAT"
+    ],
+    [
+      59,
+      18,
+      3,
+      15,
+      4,
+      "FLOAT"
+    ],
+    [
+      60,
+      7,
       0,
       29,
       0,
       "LATENT"
     ],
     [
-      51,
-      8,
+      61,
+      3,
       2,
       29,
       1,
       "VAE"
     ],
     [
-      52,
+      62,
       30,
       0,
       31,
@@ -3460,7 +3463,7 @@
       "UPSCALE_MODEL"
     ],
     [
-      53,
+      63,
       29,
       0,
       31,
@@ -3468,7 +3471,7 @@
       "IMAGE"
     ],
     [
-      54,
+      64,
       31,
       0,
       32,
@@ -3476,7 +3479,7 @@
       "IMAGE"
     ],
     [
-      55,
+      65,
       32,
       0,
       33,
@@ -3484,15 +3487,15 @@
       "IMAGE"
     ],
     [
-      56,
-      8,
+      66,
+      3,
       2,
       33,
       1,
       "VAE"
     ],
     [
-      57,
+      67,
       33,
       0,
       22,
@@ -3500,71 +3503,63 @@
       "LATENT"
     ],
     [
-      58,
+      68,
       35,
       0,
-      26,
-      1,
-      "IMAGE"
-    ],
-    [
-      59,
-      35,
-      0,
-      27,
+      9,
       0,
       "IMAGE"
     ],
     [
-      60,
-      11,
+      69,
+      13,
       0,
       35,
       1,
       "MODEL"
     ],
     [
-      61,
-      10,
+      70,
+      14,
       1,
       35,
       2,
       "CLIP"
     ],
     [
-      62,
-      8,
+      71,
+      3,
       2,
       35,
       3,
       "VAE"
     ],
     [
-      63,
-      15,
+      72,
+      4,
       0,
       35,
       4,
       "CONDITIONING"
     ],
     [
-      64,
-      18,
+      73,
+      5,
       0,
       35,
       5,
       "CONDITIONING"
     ],
     [
-      65,
-      25,
+      74,
+      24,
       0,
       35,
       0,
       "IMAGE"
     ],
     [
-      66,
+      75,
       34,
       0,
       35,
@@ -3572,23 +3567,23 @@
       "BBOX_DETECTOR"
     ],
     [
-      67,
-      11,
+      76,
+      13,
       0,
       36,
       0,
       "MODEL"
     ],
     [
-      68,
+      77,
       36,
       0,
-      20,
+      7,
       0,
       "MODEL"
     ],
     [
-      69,
+      78,
       36,
       0,
       22,
@@ -3601,51 +3596,50 @@
       "id": 1,
       "title": "Step 1: Input Image & JoyCaption Analysis",
       "bounding": [
-        10,
-        30,
-        996.753515625,
-        1276
+        40,
+        80,
+        810,
+        860
       ],
-      "color": "#2a4d69",
+      "color": "#3f789e",
       "flags": {}
     },
     {
       "id": 2,
-      "title": "Step 2: SDXL Checkpoint, LoRAs & Conditioning",
+      "title": "Step 2: SDXL Base Model, LoRA & Conditioning",
       "bounding": [
-        990,
-        30,
-        900,
-        1542
+        860,
+        80,
+        860,
+        860
       ],
-      "color": "#4b3869",
+      "color": "#3f789e",
       "flags": {}
     },
     {
       "id": 3,
-      "title": "Step 3: Hi-Res Sampling, FaceDetailer & Comparison",
+      "title": "Step 3: Sampling & Export",
       "bounding": [
-        1890,
-        30,
-        920,
-        1414
+        1720,
+        80,
+        1920,
+        1060
       ],
-      "color": "#285943",
+      "color": "#3f789e",
       "flags": {}
     }
   ],
   "config": {},
   "extra": {
-    "comfyui_mcp": {
-      "workflow_uuid": "9c1bb098-695c-4b46-88b9-ecd3a3b225ed",
-      "workflow_path": "workflows/02_SDXL_JoyCaption_HiRes_Best_Quality.json"
-    },
     "ds": {
-      "scale": 0.8800855977070992,
+      "scale": 0.16159053079212657,
       "offset": [
-        -1549.9653498580053,
-        -423.36580986085914
+        3327.549435555376,
+        2381.8534275175593
       ]
+    },
+    "comfyui_mcp": {
+      "workflow_uuid": "455396c4-7f9e-4bf8-8911-7f5939af2e15"
     }
   },
   "version": 0.4

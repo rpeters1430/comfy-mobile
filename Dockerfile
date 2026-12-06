@@ -3,8 +3,11 @@ WORKDIR /app
 COPY requirements.txt .
 # Pick up Debian security fixes released since the base image was built, and
 # drop pip after installing: the app never runs it, and its vendored copies of
-# urllib3, msgpack and setuptools trail the patched releases.
-RUN apt-get update \
+# urllib3, msgpack and setuptools trail the patched releases. CI passes the
+# build date as SECURITY_UPDATES so a cached layer doesn't keep old packages.
+ARG SECURITY_UPDATES=none
+RUN echo "security updates: ${SECURITY_UPDATES}" \
+ && apt-get update \
  && apt-get upgrade -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir -r requirements.txt \

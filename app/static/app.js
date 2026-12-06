@@ -910,6 +910,7 @@ function renderControls() {
 
   if (controls.size || fitOnly()) rows.push(sizeSection(() => { saveControls(); renderSummary(); }));
   if (controls.video) rows.push(videoSection(() => { saveControls(); renderSummary(); }));
+  if (controls.samplers.some(smp => Number.isInteger(smp.values.steps))) rows.push(qualitySection());
   // With no full-generation pass the first refine pass re-draws an input photo (image-to-image).
   const fromPhoto = !controls.samplers.some(smp => smp.role === 'base') && controls.samplers[0];
   for (const smp of controls.samplers) {
@@ -931,11 +932,18 @@ function renderControls() {
   const rest = groups.filter(g => !g.pinned);
   if (rest.length) {
     const changed = rest.filter(g => groupChanged(g)).length;
+    // Plumbing nodes (detectors, loaders, tiled VAE, text cleanup…) go last, folded, so the useful ones stand out.
+    const main = rest.filter(g => !g.advanced), advanced = rest.filter(g => g.advanced);
+    const advancedChanged = advanced.filter(g => groupChanged(g)).length;
+    const advancedBlock = advanced.length ? el('details', { class: 'controls node-settings', ontoggle: keepOpen('advanced'),
+      open: advanced.some(g => isNewGroup(g)) || openGroups.has('advanced') || null },
+      el('summary', {}, 'Advanced ', el('small', {}, `${advanced.length} nodes` + (advancedChanged ? ` · ${advancedChanged} changed` : ''))),
+      advanced.map(g => settingsGroup(g, false))) : null;
     rows.push(el('details', { class: 'controls node-settings', open: rest.some(g => isNewGroup(g)) || openGroups.has('*') || null, ontoggle: keepOpen('*') },
       el('summary', {}, 'All workflow settings ', el('small', {}, `${rest.length} nodes` + (changed ? ` · ${changed} changed` : ''))),
       el('small', { class: 'status', style: 'display:block;margin:4px 0 8px' },
         'Every setting in the workflow, grouped by node title. Title a node “📱 …” in ComfyUI to pin it to the top.'),
-      rest.map(g => settingsGroup(g, false))));
+      main.map(g => settingsGroup(g, false)), advancedBlock));
   }
 
   const reset = el('button', { class: 'ghost', type: 'button', style: 'margin-top:12px;width:100%' }, 'Reset settings to defaults');
@@ -1105,6 +1113,27 @@ function sizeSection(changed) {
   );
 }
 
+/* ---------- Fast / Balanced / Best (MobileTools.qualitySampling) ---------- */
+function qualitySection() {
+  const models = Object.values(choices.models);
+  const current = MobileTools.qualityLevel(controls.samplers, choices.sampling, controls.detailers?.length ? choices.skipDetailers : false, models);
+  const labels = { fast: '⚡ Fast', balanced: 'Balanced', best: '✨ Best' };
+  const chips = Object.entries(labels).map(([level, label]) => {
+    const chip = el('button', { class: 'chip', type: 'button', 'aria-pressed': String(current === level) }, label);
+    chip.onclick = () => {
+      const preset = MobileTools.qualitySampling(controls.samplers, level, models);
+      for (const [node, values] of Object.entries(preset.sampling)) Object.assign(choices.sampling[node], values);
+      if (controls.detailers?.length) choices.skipDetailers = preset.skipDetailers;
+      saveControls(); renderSummary(); renderControls();
+    };
+    return chip;
+  });
+  return el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, 'Quality'), el('div', { class: 'aspects' }, chips),
+    el('small', { class: 'status', style: 'display:block;margin-top:2px' },
+      'Balanced is the workflow as saved. Fast uses fewer steps' + (controls.detailers?.length ? ' and skips the face detailer' : '') +
+      '; Best uses more. Turbo/lightning models keep their step count.'));
+}
+
 function samplerSection(smp, title, changed) {
   const values = choices.sampling[smp.node], fields = [];
   const number = (field, label, step, min, max) => {
@@ -1194,7 +1223,9 @@ function captionSection(cap, changed) {
     chip.onclick = () => { choices.characters = !choices.characters; chip.setAttribute('aria-pressed', String(choices.characters)); saveControls(); renderSummary(); };
     naming = el('div', { style: 'margin-top:8px' }, el('div', { class: 'aspects' }, chip),
       el('small', { class: 'status', style: 'display:block;margin-top:2px' },
-        'A Booru tagger looks at the photo first; anime and game characters it recognises (e.g. Tifa Lockhart) are named in the caption.'));
+        (characterSupport.how === 'wd14'
+          ? 'A tagger looks at the photo first; video game and anime characters it recognises (e.g. Tifa Lockhart) go at the front of the prompt.'
+          : 'A Booru tagger looks at the photo first; anime and game characters it recognises (e.g. Tifa Lockhart) are named in the caption.')));
   }
   // The server switched explicit content / vulgar slang off for this workflow; say so, and how to turn them back on.
   const safety = cap.safety?.length ? el('small', { class: 'status', style: 'display:block;margin-top:2px' },

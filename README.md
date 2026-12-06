@@ -40,6 +40,13 @@ If the phone still shows an older version, reload the tab and check that the upd
 - **Image-to-prompt-to-image workflows** no longer ask for a prompt: a text box joined onto the photo caption (such as "Add to prompt (optional)") is recognised as an optional addition whatever it is called, and shows with the workflow's settings.
 - **How the app reads this workflow:** a panel under Models & settings lists what the app took as the prompt, photos, caption, negative prompt and controls, and says which `📱` title changes it. Workflows that can't run say what to fix in ComfyUI.
 - A negative prompt typed into a text box that feeds the negative encoder is now editable on the phone.
+- **Quality chips:** ⚡ Fast / Balanced / ✨ Best above the sampler settings. Fast uses about 60% of the workflow's steps and skips the face detailer, Best about 140%; turbo/lightning models keep their step count.
+- **Known characters with the WD14 tagger:** without Booru Tagger, "🎭 Name known characters" uses the WD14 tagger and Character Prompt From Tags, and puts recognised video game and anime characters at the front of the prompt the workflow writes, with any caption node. Fictional characters only; it does not identify real people.
+- **Caption preview** now works on workflows with a spare captioner behind a "caption source" switch, and LoRA trigger words reach Qwen Image prompts.
+- **Subgraphs:** bypassed, muted and nested subgraphs convert, and so do subgraphs saved by newer ComfyUI frontends without values for unpromoted inputs.
+- **Shorter settings list:** detectors, loaders, tiled VAE, text cleanup and connection nodes move to a folded "Advanced" section.
+- **One SDXL image-to-prompt-to-image workflow** replaces four bundled ones: WD14 tags with known characters first, JoyCaption with extra options, Lora Manager LoRAs, two passes with a 4× model upscale, and face/hand/feet detailers.
+- CI passes again (the live-schema caption test skips without its local snapshot), and `node_modules/` is no longer committed.
 
 ## New in v0.9.0
 
@@ -179,7 +186,7 @@ python -m compileall -q app
 node --test 'tests/*.test.js'                  # 54 JS tests across 11 files
 ```
 
-CI runs these on Python 3.14 and 3.15; the containers build on 3.15. The bundled workflow test asserts the `workflows/` folder holds 33 files, and converts each one against `fixtures/object_info.bundled.json` when that snapshot is committed (`python tools/check_workflows.py --trim` writes it from a local `/object_info` download, keeping only names already in `workflows/`).
+CI runs these on Python 3.14 and 3.15; the containers build on 3.15. The bundled workflow test asserts the `workflows/` folder holds 30 files, and converts each one against `fixtures/object_info.bundled.json` when that snapshot is committed (`python tools/check_workflows.py --trim` writes it from a local `/object_info` download, keeping only names already in `workflows/`).
 
 Optional browser regression coverage: install Playwright in your development environment,
 run `npx playwright install chromium`, then `node tests/browser-mobile.cjs`.

@@ -264,9 +264,37 @@
     if (!added.length && !removed.length) return null;
     return { added, removed, addedLabels: added.map(k => current[k]), removedLabels: removed.map(k => previous[k]) };
   }
+  // Fast / Balanced / Best quality presets on top of the workflow's own sampler defaults (roadmap #4). Balanced is the
+  // workflow as saved; Fast cuts steps to ~60% and skips detailers, Best raises them to ~140%. Speed models (turbo,
+  // lightning, LCM, DMD, "8step"...) are tuned for a fixed step count, so only the detailer choice changes for them.
+  const SPEED_MODEL = /turbo|lightning|lightx2v|hyper|lcm|dmd|schnell|distill|flash|\d+[-_ ]?steps?/i;
+  const QUALITY = { fast: 0.6, balanced: 1, best: 1.4 };
+  function qualitySampling(samplers, level, modelNames = []) {
+    const factor = QUALITY[level];
+    if (!factor) return null;
+    const speed = modelNames.some(name => SPEED_MODEL.test(String(name || '').split(/[\\/]/).pop()));
+    const sampling = {};
+    for (const smp of samplers || []) {
+      const values = { ...smp.values };
+      if (!speed && Number.isInteger(values.steps)) {
+        const floor = smp.role === 'base' ? 15 : 6;  // settings_check warns below 15 on a full pass
+        values.steps = factor === 1 ? smp.values.steps : Math.min(60, Math.max(Math.min(floor, smp.values.steps), Math.round(smp.values.steps * factor)));
+      }
+      sampling[smp.node] = values;
+    }
+    return { sampling, skipDetailers: level === 'fast' };
+  }
+  // Which quality chip the current sampler values and detailer choice match, if any.
+  function qualityLevel(samplers, sampling, skipDetailers, modelNames = []) {
+    return Object.keys(QUALITY).find(level => {
+      const preset = qualitySampling(samplers, level, modelNames);
+      return preset.skipDetailers === !!skipDetailers && (samplers || []).every(smp =>
+        Object.entries(preset.sampling[smp.node]).every(([field, value]) => sampling?.[smp.node]?.[field] === value));
+    }) || '';
+  }
   const api = { nasJob, mergeHistory, captionText, withVisionFixes, visionBaseSampler, presetJob, preferredWorkflows, photoDetails, modelGroups, choicesFromJob,
     hasWildcards, expandPrompt, sseEvents, galleryMatches, fieldLabel, isStandaloneSwitch, settingLabel, settingFits, restoreSettings, settingsPayload,
-    controlKeys, controlChanges };
+    controlKeys, controlChanges, qualitySampling, qualityLevel };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MobileTools = api;
 })(globalThis);
