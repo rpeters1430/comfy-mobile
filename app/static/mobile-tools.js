@@ -193,6 +193,17 @@
     const words = String(name).replace(/^include_/, '').replace(/^exclude_/, 'no_').replace(/[_.]+/g, ' ').trim();
     return words.charAt(0).toUpperCase() + words.slice(1);
   }
+  // A single-field primitive boolean (PrimitiveBoolean / Logic Boolean Primitive) is a standalone Yes/No switch.
+  function isStandaloneSwitch(group, field) {
+    return field?.type === 'bool' && group?.fields?.length === 1 && /^(value|boolean)$/i.test(String(field?.name || ''));
+  }
+  // Prefer the node title over a generic "Value"/"Boolean" label on single-field primitives.
+  function settingLabel(group, field) {
+    if (group?.fields?.length === 1 && /^(value|boolean)$/i.test(String(field?.name || '')) && group.title) {
+      return group.title;
+    }
+    return fieldLabel(field?.name ?? '');
+  }
   // A saved node setting is only restored while it still fits the workflow's current schema.
   function settingFits(field, value) {
     if (field.type === 'int' || field.type === 'float') {
@@ -234,7 +245,10 @@
     for (const l of controls?.loras || []) keys[`lora:${l.node}`] = `LoRA ${short(l.value)}`;
     for (const smp of controls?.samplers || []) for (const f of Object.keys(smp.values)) keys[`sampler:${smp.node}:${f}`] = `Sampler ${fieldLabel(f).toLowerCase()}`;
     for (const cap of controls?.captions || []) for (const f of Object.keys(cap.values)) keys[`caption:${cap.node}:${f}`] = `Caption: ${fieldLabel(f)}`;
-    for (const g of controls?.settings || []) for (const f of g.fields) keys[`setting:${g.node}:${f.name}`] = `${g.title}: ${fieldLabel(f.name)}`;
+    for (const g of controls?.settings || []) for (const f of g.fields) {
+      const label = settingLabel(g, f);
+      keys[`setting:${g.node}:${f.name}`] = label === g.title ? g.title : `${g.title}: ${label}`;
+    }
     for (const d of controls?.detailers || []) keys[`detailer:${d}`] = 'Skip face detailer';
     if (controls?.size) keys.size = 'Image size';
     if (controls?.video) keys.video = 'Video length and size';
@@ -251,7 +265,7 @@
     return { added, removed, addedLabels: added.map(k => current[k]), removedLabels: removed.map(k => previous[k]) };
   }
   const api = { nasJob, mergeHistory, captionText, withVisionFixes, visionBaseSampler, presetJob, preferredWorkflows, photoDetails, modelGroups, choicesFromJob,
-    hasWildcards, expandPrompt, sseEvents, galleryMatches, fieldLabel, settingFits, restoreSettings, settingsPayload,
+    hasWildcards, expandPrompt, sseEvents, galleryMatches, fieldLabel, isStandaloneSwitch, settingLabel, settingFits, restoreSettings, settingsPayload,
     controlKeys, controlChanges };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MobileTools = api;

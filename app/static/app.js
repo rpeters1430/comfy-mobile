@@ -895,7 +895,8 @@ function renderControls() {
         select, warn, el('div', { class: 'row' }, ...strengthRow(choice, strength)), loraHints(choice)));
     });
     if (choices.extra.length < MAX_EXTRA_LORAS && controls.lora_options.length) {
-      const add = el('button', { class: 'ghost', type: 'button', style: 'margin-top:10px;width:100%' }, '+ Add another LoRA');
+      const add = el('button', { class: 'ghost', type: 'button', style: 'margin-top:10px;width:100%' },
+        choices.extra.length || controls.loras.length ? '+ Add another LoRA' : '+ Add LoRA');
       add.onclick = () => {
         const free = name => !choices.extra.some(x => x.name === name) && !Object.values(choices.loras).some(l => l.name === name);
         const unused = controls.lora_options.find(name => free(name) && (!base || familyOf(name) === base))
@@ -1240,12 +1241,30 @@ function settingsGroup(group, open) {
   const changed = () => { refresh(); saveControls(); renderSummary(); };
   const grid = [], chips = [];
   for (const field of group.fields) {
-    const label = MobileTools.fieldLabel(field.name);
+    const label = MobileTools.settingLabel(group, field);
     const tip = field.tip || null;
     if (field.type === 'bool') {
-      const chip = el('button', { class: 'chip', type: 'button', 'aria-pressed': String(values[field.name]), title: tip }, label);
-      chip.onclick = () => { values[field.name] = !values[field.name]; chip.setAttribute('aria-pressed', String(values[field.name])); changed(); };
-      chips.push(chip);
+      if (MobileTools.isStandaloneSwitch(group, field)) {
+        const options = [{ value: false, text: 'No' }, { value: true, text: 'Yes' }];
+        const buttons = options.map(opt => el('button', {
+          class: 'chip', type: 'button',
+          'aria-pressed': String(Boolean(values[field.name]) === opt.value),
+          'aria-label': `${label}: ${opt.text}`,
+          title: tip,
+        }, opt.text));
+        buttons.forEach((btn, i) => {
+          btn.onclick = () => {
+            values[field.name] = options[i].value;
+            buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
+            changed();
+          };
+        });
+        chips.push(...buttons);
+      } else {
+        const chip = el('button', { class: 'chip', type: 'button', 'aria-pressed': String(values[field.name]), title: tip }, label);
+        chip.onclick = () => { values[field.name] = !values[field.name]; chip.setAttribute('aria-pressed', String(values[field.name])); changed(); };
+        chips.push(chip);
+      }
     } else if (field.type === 'combo') {
       const options = field.options.includes(values[field.name]) ? field.options : [values[field.name], ...field.options];
       const select = el('select', { 'aria-label': label, title: tip }, options.map(o => new Option(o, o)));

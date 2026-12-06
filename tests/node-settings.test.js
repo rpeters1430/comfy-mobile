@@ -14,6 +14,18 @@ test('labels fields from their names', () => {
   assert.equal(tools.fieldLabel('max_new_tokens'), 'Max new tokens');
 });
 
+test('treats single-field primitive booleans as standalone Yes/No switches and uses node title', () => {
+  const sw = { node: '52', title: 'NSFW Mode', fields: [{ name: 'value', type: 'bool', value: false }] };
+  const logic = { node: '53', title: 'Keep PG', fields: [{ name: 'boolean', type: 'bool', value: true }] };
+  const multi = groups[0];
+  assert.equal(tools.isStandaloneSwitch(sw, sw.fields[0]), true);
+  assert.equal(tools.isStandaloneSwitch(logic, logic.fields[0]), true);
+  assert.equal(tools.isStandaloneSwitch(multi, multi.fields[1]), false);
+  assert.equal(tools.settingLabel(sw, sw.fields[0]), 'NSFW Mode');
+  assert.equal(tools.settingLabel(multi, multi.fields[1]), 'Enabled');
+  assert.equal(tools.controlKeys({ settings: [sw] })['setting:52:value'], 'NSFW Mode');
+});
+
 test('restores saved settings only while they still fit the schema', () => {
   const restored = tools.restoreSettings(groups, { 2: { scale: 500, enabled: false, mode: 'gone', steps: 2.5 }, 9: { x: 1 } });
   assert.deepEqual(restored, { 2: { scale: 2.5, enabled: false, mode: 'a', steps: 4 } });
