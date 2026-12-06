@@ -910,6 +910,7 @@ function renderControls() {
 
   if (controls.size || fitOnly()) rows.push(sizeSection(() => { saveControls(); renderSummary(); }));
   if (controls.video) rows.push(videoSection(() => { saveControls(); renderSummary(); }));
+  if (controls.samplers.some(smp => Number.isInteger(smp.values.steps))) rows.push(qualitySection());
   // With no full-generation pass the first refine pass re-draws an input photo (image-to-image).
   const fromPhoto = !controls.samplers.some(smp => smp.role === 'base') && controls.samplers[0];
   for (const smp of controls.samplers) {
@@ -1110,6 +1111,27 @@ function sizeSection(changed) {
     hint,
     upscaleRow
   );
+}
+
+/* ---------- Fast / Balanced / Best (MobileTools.qualitySampling) ---------- */
+function qualitySection() {
+  const models = Object.values(choices.models);
+  const current = MobileTools.qualityLevel(controls.samplers, choices.sampling, controls.detailers?.length ? choices.skipDetailers : false, models);
+  const labels = { fast: '⚡ Fast', balanced: 'Balanced', best: '✨ Best' };
+  const chips = Object.entries(labels).map(([level, label]) => {
+    const chip = el('button', { class: 'chip', type: 'button', 'aria-pressed': String(current === level) }, label);
+    chip.onclick = () => {
+      const preset = MobileTools.qualitySampling(controls.samplers, level, models);
+      for (const [node, values] of Object.entries(preset.sampling)) Object.assign(choices.sampling[node], values);
+      if (controls.detailers?.length) choices.skipDetailers = preset.skipDetailers;
+      saveControls(); renderSummary(); renderControls();
+    };
+    return chip;
+  });
+  return el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, 'Quality'), el('div', { class: 'aspects' }, chips),
+    el('small', { class: 'status', style: 'display:block;margin-top:2px' },
+      'Balanced is the workflow as saved. Fast uses fewer steps' + (controls.detailers?.length ? ' and skips the face detailer' : '') +
+      '; Best uses more. Turbo/lightning models keep their step count.'));
 }
 
 function samplerSection(smp, title, changed) {

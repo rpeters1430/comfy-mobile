@@ -138,3 +138,22 @@ test('vision fixes extend the prompt, caption or review and the base sampler', (
   assert.deepEqual(reviewed.review, { positive: 'cat, whiskers', negative: 'blur' });
   assert.equal(withVisionFixes({ prompt: '', controls: {} }, { negative: 'blur' }).negative_prompt, null, 'no negative prompt to extend');
 });
+
+test('quality chips scale steps from the workflow defaults and match back', () => {
+ const { qualitySampling, qualityLevel } = require('../app/static/mobile-tools.js');
+ const samplers = [{ node: '11', role: 'base', values: { steps: 30, cfg: 5, sampler_name: 'euler' } },
+                   { node: '28', role: 'refine', values: { steps: 8, cfg: 4.5, denoise: 0.35 } }];
+ const fast = qualitySampling(samplers, 'fast', ['SDXL/RealVis.safetensors']);
+ assert.deepEqual(fast.sampling['11'], { steps: 18, cfg: 5, sampler_name: 'euler' });
+ assert.equal(fast.sampling['28'].steps, 6);  // never below the refine floor
+ assert.equal(fast.skipDetailers, true);
+ assert.equal(qualitySampling(samplers, 'best', []).sampling['11'].steps, 42);
+ assert.equal(qualitySampling(samplers, 'balanced', []).sampling['28'].steps, 8);
+ assert.equal(qualityLevel(samplers, fast.sampling, true, []), 'fast');
+ assert.equal(qualityLevel(samplers, fast.sampling, false, []), '');
+ assert.equal(qualityLevel(samplers, { '11': { ...samplers[0].values }, '28': { ...samplers[1].values } }, false, []), 'balanced');
+ // Speed models keep their step count; only the detailer choice changes.
+ const turbo = qualitySampling(samplers, 'best', ['SDXL/dreamshaperXL_lightning.safetensors']);
+ assert.equal(turbo.sampling['11'].steps, 30);
+ assert.equal(qualitySampling(samplers, 'nope', []), null);
+});
