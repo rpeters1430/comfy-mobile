@@ -1194,7 +1194,9 @@ function captionSection(cap, changed) {
     chip.onclick = () => { choices.characters = !choices.characters; chip.setAttribute('aria-pressed', String(choices.characters)); saveControls(); renderSummary(); };
     naming = el('div', { style: 'margin-top:8px' }, el('div', { class: 'aspects' }, chip),
       el('small', { class: 'status', style: 'display:block;margin-top:2px' },
-        'A Booru tagger looks at the photo first; anime and game characters it recognises (e.g. Tifa Lockhart) are named in the caption.'));
+        (characterSupport.how === 'wd14'
+          ? 'A tagger looks at the photo first; video game and anime characters it recognises (e.g. Tifa Lockhart) go at the front of the prompt.'
+          : 'A Booru tagger looks at the photo first; anime and game characters it recognises (e.g. Tifa Lockhart) are named in the caption.')));
   }
   // The server switched explicit content / vulgar slang off for this workflow; say so, and how to turn them back on.
   const safety = cap.safety?.length ? el('small', { class: 'status', style: 'display:block;margin-top:2px' },

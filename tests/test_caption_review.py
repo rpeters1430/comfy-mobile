@@ -45,6 +45,25 @@ class CaptionTests(unittest.TestCase):
   with self.assertRaises(review.CaptionError):
    review.append_caption(graph(), INFO, 'x')
 
+ def test_spare_captioner_behind_a_fixed_switch_does_not_count(self):
+  g = graph()
+  info = {**INFO, 'SaveImage': {'output_node': True, 'output': [], 'input': {'required': {}}}}
+  g['7'] = {'class_type': 'Qwen3VLAbliteratedPromptPair', 'inputs': {'image': ['1', 0]}}
+  g['8'] = {'class_type': 'easy textIndexSwitch', 'inputs': {'text0': ['7', 0], 'text1': ['2', 0], 'index': 1}}
+  g['4']['inputs']['text'] = ['8', 0]
+  self.assertEqual('2', review.capability(g, info)['node'])
+  g['8']['inputs']['index'] = 0
+  self.assertEqual('7', review.capability(g, info)['node'])
+
+ def test_trigger_target_reads_prompt_fields_of_other_encoders(self):
+  g = graph()
+  g['4'] = {'class_type': 'TextEncodeQwenImage21', 'inputs': {'prompt': ['2', 0], 'negative_prompt': ''}}
+  self.assertEqual(['2', 0], review.trigger_target(g, INFO))
+  g['4'] = {'class_type': 'CLIPTextEncodeSDXL', 'inputs': {'text_g': ['2', 0], 'text_l': ['2', 0]}}
+  self.assertEqual(['2', 0], review.trigger_target(g, INFO))
+  g['4']['inputs']['text_l'] = 'other'
+  self.assertIsNone(review.trigger_target(g, INFO))
+
  def test_ambiguous_caption_and_non_text_consumers_fail_closed(self):
   for change in ('second', 'dimensions'):
    g = graph()

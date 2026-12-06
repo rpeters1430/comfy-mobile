@@ -284,6 +284,44 @@ def is_caption_node(class_type, object_info):
     return takes_image and bool(outputs) and outputs[0] == "STRING"
 
 
+def _switch_inputs(node):
+    """The inputs a lazy switch with a fixed selector reads, or None when every input may run."""
+    kind, inputs = node.get("class_type", ""), node.get("inputs", {})
+    if kind == "ComfySwitchNode" and isinstance(inputs.get("switch"), bool):
+        return {"switch", "on_true" if inputs["switch"] else "on_false"}
+    if kind.startswith("easy ") and kind.endswith("IndexSwitch") and isinstance(inputs.get("index"), int) \
+            and not isinstance(inputs.get("index"), bool):
+        return {f for f in inputs if not re.search(r"\d+$", f) or re.search(r"\d+$", f).group() == str(inputs["index"])}
+    return None
+
+
+def active_nodes(graph, object_info, switches=True):
+    """Nodes ComfyUI will run: what output nodes depend on, skipping branches a fixed lazy switch never reads."""
+    roots = [k for k, n in graph.items() if (object_info.get(n.get("class_type")) or {}).get("output_node")]
+    seen, pending = set(), list(roots)
+    while pending:
+        key = pending.pop()
+        if key in seen or key not in graph:
+            continue
+        seen.add(key)
+        node = graph[key]
+        follow = _switch_inputs(node) if switches else None
+        for field, value in node.get("inputs", {}).items():
+            if (follow is None or field in follow) and isinstance(value, list) and len(value) == 2 \
+                    and isinstance(value[0], str):
+                pending.append(value[0])
+    return seen
+
+
+def caption_nodes(graph, object_info):
+    """Caption nodes, minus any that only a fixed lazy switch keeps from running (a spare captioner)."""
+    found = [k for k, n in graph.items() if is_caption_node(n["class_type"], object_info)]
+    if len(found) < 2:
+        return found
+    idle = active_nodes(graph, object_info, switches=False) - active_nodes(graph, object_info)
+    return [k for k in found if k not in idle]
+
+
 def _tooltip(definition):
     extra = definition[1] if isinstance(definition, list) and len(definition) > 1 and isinstance(definition[1], dict) else {}
     tip = extra.get("tooltip")
@@ -292,8 +330,9 @@ def _tooltip(definition):
 
 def _captions(graph, object_info):
     found = []
+    running = set(caption_nodes(graph, object_info))
     for node_id, node in graph.items():
-        if not is_caption_node(node["class_type"], object_info):
+        if node_id not in running:
             continue
         inputs, values, options, tips = node["inputs"], {}, {}, {}
         for field, definition in _schema_inputs(object_info, node["class_type"]).items():
