@@ -103,6 +103,38 @@ function setStatus(text, cls = '') {
   $('status').className = cls;
 }
 
+function setGenerateLoading(loading) {
+  const btn = $('generate');
+  if (!btn) return;
+  btn.disabled = loading;
+  if (btn.lastChild && btn.lastChild.nodeType === 3) {
+    btn.lastChild.textContent = loading ? 'Loading settings…' : 'Generate';
+  }
+}
+
+function updateJobsHeader() {
+  const header = $('jobs-header');
+  const jobsEl = $('jobs');
+  if (!header || !jobsEl) return;
+  header.classList.toggle('hide', jobsEl.children.length === 0);
+}
+
+if ($('go-settings')) $('go-settings').onclick = () => showTab('settings');
+if ($('wf-change')) $('wf-change').onclick = () => $('wf-picker').scrollIntoView({ behavior: 'smooth', block: 'start' });
+if ($('jobs-clear-done')) {
+  $('jobs-clear-done').onclick = () => {
+    for (const card of Array.from($('jobs').children)) {
+      const id = card.dataset.jobId;
+      const entry = id ? openJobs.get(id) : null;
+      if (!entry || entry.stopped) {
+        if (id) openJobs.delete(id);
+        card.remove();
+      }
+    }
+    updateJobsHeader();
+  };
+}
+
 /* ---------- Tabs Navigation ---------- */
 function showTab(name) {
   for (const t of TABS) {
@@ -234,6 +266,7 @@ async function selectWorkflow(wf, restored = null) {
   $('form').classList.remove('hide');
   if ($('empty-workspace')) $('empty-workspace').classList.add('hide');
   $('form-title').textContent = prettyName(wf.name);
+  if ($('wf-jump-name')) $('wf-jump-name').textContent = prettyName(wf.name);
   $('prompt-box').classList.toggle('hide', !wf.takes_prompt);
   showPromptHelp();
   $('no-prompt').classList.toggle('hide', wf.takes_prompt || !wf.image_inputs);
@@ -513,6 +546,7 @@ function renderStyles() {
     return chip;
   });
   $('styles').replaceChildren(...chips);
+  if ($('style-summary')) $('style-summary').textContent = current ? ` · ${current.label}` : '';
   $('style-hint').textContent = current ? `Adds: ${current.suffix}, ${STYLE_TAIL}` : 'Your prompt is sent as written.';
 }
 renderStyles();
@@ -682,8 +716,11 @@ function saveControls() {
 function settingsLoadError(message, wf) {
   if (selected !== wf) return;
   controlsReady = false;
+  setGenerateLoading(false);
   $('controls-box').classList.remove('hide');
   $('controls-box').open = true;
+  $('controls-toolbar').classList.add('hide');
+  $('controls-empty').classList.add('hide');
   $('controls').replaceChildren();
   $('controls-summary').textContent = 'Settings unavailable';
   $('controls-state').textContent = 'Could not load models and settings: ' + message;
@@ -699,6 +736,12 @@ $('controls-retry').onclick = () => {
 async function loadControls(wf, restored = null) {
   controls = choices = null;
   controlsReady = false;
+  setGenerateLoading(true);
+  controlsFilter = 'all';
+  controlsQuery = '';
+  $('controls-search').value = '';
+  $('controls-toolbar').classList.add('hide');
+  $('controls-empty').classList.add('hide');
   $('controls-box').classList.remove('hide');
   $('controls-box').open = true;
   $('controls').replaceChildren();
@@ -733,6 +776,7 @@ async function loadControls(wf, restored = null) {
       && !found.settings?.length) {
     // A runnable workflow without adjustable nodes is valid; do not block Generate.
     controlsReady = true;
+    setGenerateLoading(false);
     $('controls-box').classList.add('hide');
     $('controls-state').textContent = '';
     return;
@@ -795,6 +839,7 @@ async function loadControls(wf, restored = null) {
   }
   if (selected !== wf) return;
   controlsReady = true;
+  setGenerateLoading(false);
   if (controls.negative_prompt) {
     $('negative-prompt-box').classList.remove('hide');
     $('negative-prompt').value = (restored ? restored.negative_prompt : saved.negative_prompt) ?? controls.negative_prompt.default ?? '';
@@ -848,6 +893,92 @@ function chosenSize(c) {
   return controls?.size && c?.aspect ? aspectSize(renderAspect(c.aspect, cinematicOn(c)), controls.size) : controls?.size || null;
 }
 
+let controlsFilter = 'all';
+let controlsQuery = '';
+
+function tagControl(node, section, searchTerms) {
+  node.dataset.section = section;
+  node.dataset.search = [node.textContent, ...(searchTerms || [])].join(' ').toLowerCase();
+  return node;
+}
+
+function renderControlsTabs(has) {
+  const tabs = [['all', 'All']];
+  if (has.models) tabs.push(['models', 'Models & LoRAs']);
+  if (has.caption) tabs.push(['caption', 'Caption & LLM']);
+  if (has.size) tabs.push(['size', has.video ? 'Size & Video' : 'Size']);
+  if (has.sampling) tabs.push(['sampling', 'Sampler']);
+  if (has.settings) tabs.push(['settings', has.settingsCount ? `Other (${has.settingsCount})` : 'Other']);
+  if (!tabs.some(([id]) => id === controlsFilter)) controlsFilter = 'all';
+  const showTabs = tabs.length > 2;
+  $('controls-tabs').classList.toggle('hide', !showTabs);
+  $('controls-tabs').replaceChildren(...tabs.map(([id, label]) => {
+    const chip = el('button', {
+      class: 'chip', type: 'button',
+      'aria-pressed': String(controlsFilter === id)
+    }, label);
+    chip.onclick = () => {
+      controlsFilter = id;
+      for (const b of $('controls-tabs').children) b.setAttribute('aria-pressed', String(b === chip));
+      applyControlsFilter();
+    };
+    return chip;
+  }));
+}
+
+function applyControlsFilter() {
+  const q = controlsQuery.trim();
+  const searching = q.length > 0;
+  let visibleCount = 0;
+  for (const child of $('controls').children) {
+    const sec = child.dataset.section;
+    if (!sec) continue; // Reset button stays visible when not searching, or hide when searching
+    const tabMatch = searching || controlsFilter === 'all' || sec === controlsFilter;
+    const queryMatch = !searching || MobileTools.matchesControlQuery(child.dataset.search || child.textContent, q);
+    const show = tabMatch && queryMatch;
+    child.classList.toggle('hide', !show);
+    if (show) visibleCount++;
+
+    // Expand nested node groups and extra options when searching so matches are immediately visible.
+    if (child.matches('details.node-settings')) {
+      if (searching && show) {
+        child.open = true;
+        for (const sub of child.querySelectorAll('details')) {
+          if (sub.classList.contains('node-group')) {
+            const groupMatch = MobileTools.matchesControlQuery(sub.dataset.search || sub.textContent, q);
+            sub.classList.toggle('hide', !groupMatch);
+            if (groupMatch) sub.open = true;
+          } else {
+            const advMatch = Array.from(sub.querySelectorAll('details.node-group'))
+              .some(g => MobileTools.matchesControlQuery(g.dataset.search || g.textContent, q));
+            sub.classList.toggle('hide', !advMatch);
+            if (advMatch) sub.open = true;
+          }
+        }
+      } else {
+        child.open = controlsFilter === 'settings' || openGroups.has('*');
+        for (const sub of child.querySelectorAll('details')) {
+          sub.classList.remove('hide');
+          if (sub.classList.contains('node-group')) sub.open = openGroups.has(sub.dataset.node);
+          else sub.open = openGroups.has('advanced');
+        }
+      }
+    } else if (sec === 'caption') {
+      const extras = child.querySelector('details.controls');
+      if (extras) extras.open = searching && MobileTools.matchesControlQuery(extras.dataset.search || extras.textContent, q);
+    }
+  }
+  const resetBtn = $('controls').querySelector('.controls-reset');
+  if (resetBtn) resetBtn.classList.toggle('hide', searching);
+  $('controls-empty').textContent = `No matching settings found for "${q}".`;
+  $('controls-empty').classList.toggle('hide', !searching || visibleCount > 0);
+}
+
+$('controls-search').addEventListener('input', e => {
+  controlsQuery = e.target.value;
+  applyControlsFilter();
+});
+
 function renderControls() {
   if (!controls || !choices) return;
   const rows = [];
@@ -858,7 +989,8 @@ function renderControls() {
     const select = modelSelect(m.options, choices.models[m.node], familyOf(choices.models[m.node]), m.field === 'unet_name' ? 'Diffusion model' : 'Checkpoint');
     // Re-render so the LoRA pickers regroup and re-check against the new checkpoint's family.
     select.onchange = () => { choices.models[m.node] = select.value; saveControls(); renderSummary(); renderControls(); };
-    rows.push(el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, m.field === 'unet_name' ? 'Diffusion model' : 'Checkpoint'), select));
+    rows.push(tagControl(el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, m.field === 'unet_name' ? 'Diffusion model' : 'Checkpoint'), select),
+      'models', [m.field, ...(m.options || [])]));
   }
 
   for (const l of controls.loras) {
@@ -878,7 +1010,7 @@ function renderControls() {
     };
     box.append(el('div', { class: 'row between' }, el('label', { style: 'margin:0' }, 'LoRA'), toggle), select, warn,
       el('div', { class: 'row' }, ...strengthRow(choice, strength)), loraHints(choice));
-    rows.push(box);
+    rows.push(tagControl(box, 'models', ['lora', choice.name]));
   }
 
   if (controls.can_add_lora) {
@@ -890,9 +1022,9 @@ function renderControls() {
       const strength = () => { rememberStrength(choice.name, choice.strength); update(); };
       select.onchange = () => { choice.name = select.value; choice.strength = defaultStrength(choice.name); update(); renderControls(); };
       remove.onclick = () => { choices.extra.splice(i, 1); update(); renderControls(); };
-      rows.push(el('div', { class: 'lora' },
+      rows.push(tagControl(el('div', { class: 'lora' },
         el('div', { class: 'row between' }, el('label', { style: 'margin:0' }, `Extra LoRA ${i + 1}`), remove),
-        select, warn, el('div', { class: 'row' }, ...strengthRow(choice, strength)), loraHints(choice)));
+        select, warn, el('div', { class: 'row' }, ...strengthRow(choice, strength)), loraHints(choice)), 'models', ['lora', choice.name]));
     });
     if (choices.extra.length < MAX_EXTRA_LORAS && controls.lora_options.length) {
       const add = el('button', { class: 'ghost', type: 'button', style: 'margin-top:10px;width:100%' },
@@ -904,31 +1036,33 @@ function renderControls() {
         choices.extra.push({ name: unused, strength: defaultStrength(unused) });
         saveControls(); renderSummary(); renderControls();
       };
-      rows.push(add);
+      rows.push(tagControl(add, 'models', ['add lora']));
     }
   }
 
-  if (controls.size || fitOnly()) rows.push(sizeSection(() => { saveControls(); renderSummary(); }));
-  if (controls.video) rows.push(videoSection(() => { saveControls(); renderSummary(); }));
-  if (controls.samplers.some(smp => Number.isInteger(smp.values.steps))) rows.push(qualitySection());
+  for (const cap of controls.captions) rows.push(captionSection(cap, () => { saveControls(); renderSummary(); }));
+  if (controls.size || fitOnly()) rows.push(tagControl(sizeSection(() => { saveControls(); renderSummary(); }), 'size', ['size', 'resolution', 'aspect', 'wallpaper', 'upscale', 'fit', 'cinematic']));
+  if (controls.video) rows.push(tagControl(videoSection(() => { saveControls(); renderSummary(); }), 'size', ['video', 'seconds', 'length', 'resolution', 'fps']));
+  if (controls.samplers.some(smp => Number.isInteger(smp.values.steps))) rows.push(tagControl(qualitySection(), 'sampling', ['quality', 'fast', 'balanced', 'best', 'steps']));
   // With no full-generation pass the first refine pass re-draws an input photo (image-to-image).
   const fromPhoto = !controls.samplers.some(smp => smp.role === 'base') && controls.samplers[0];
   for (const smp of controls.samplers) {
     const title = smp === fromPhoto ? 'Image-to-image (denoise sets how much changes)'
       : smp.role === 'refine' ? (fromPhoto ? 'Hi-res pass' : `Refiner (${smp.class})`)
       : controls.samplers.length > 1 ? `Base sampler (${smp.class})` : 'Sampler';
-    rows.push(samplerSection(smp, title, () => { saveControls(); renderSummary(); }));
+    rows.push(tagControl(samplerSection(smp, title, () => { saveControls(); renderSummary(); }), 'sampling', ['sampler', 'steps', 'cfg', 'scheduler', 'denoise', smp.class]));
   }
-  for (const cap of controls.captions) rows.push(captionSection(cap, () => { saveControls(); renderSummary(); }));
   if (controls.detailers?.length) {
     const chip = el('button', { class: 'chip', type: 'button', 'aria-pressed': String(!!choices.skipDetailers) }, '⚡ Skip face detailer');
     chip.onclick = () => { choices.skipDetailers = !choices.skipDetailers; chip.setAttribute('aria-pressed', String(choices.skipDetailers)); saveControls(); renderSummary(); };
-    rows.push(el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, 'Speed'), el('div', { class: 'aspects' }, chip),
-      el('small', { class: 'status', style: 'display:block;margin-top:2px' }, 'Face detailing re-renders every detected face, about 1–2 minutes each. Skip it for a quick run.')));
+    rows.push(tagControl(el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, 'Speed'), el('div', { class: 'aspects' }, chip),
+      el('small', { class: 'status', style: 'display:block;margin-top:2px' }, 'Face detailing re-renders every detected face, about 1–2 minutes each. Skip it for a quick run.')),
+      'settings', ['speed', 'face detailer', 'skip']));
   }
 
   const groups = controls.settings || [];
-  for (const group of groups.filter(g => g.pinned)) rows.push(settingsGroup(group, true));
+  const pinned = groups.filter(g => g.pinned);
+  for (const group of pinned) rows.push(tagControl(settingsGroup(group, true), 'settings', [group.datasetSearch || '']));
   const rest = groups.filter(g => !g.pinned);
   if (rest.length) {
     const changed = rest.filter(g => groupChanged(g)).length;
@@ -939,14 +1073,15 @@ function renderControls() {
       open: advanced.some(g => isNewGroup(g)) || openGroups.has('advanced') || null },
       el('summary', {}, 'Advanced ', el('small', {}, `${advanced.length} nodes` + (advancedChanged ? ` · ${advancedChanged} changed` : ''))),
       advanced.map(g => settingsGroup(g, false))) : null;
-    rows.push(el('details', { class: 'controls node-settings', open: rest.some(g => isNewGroup(g)) || openGroups.has('*') || null, ontoggle: keepOpen('*') },
+    const allGroupNodes = rest.map(g => g.datasetSearch || g.title);
+    rows.push(tagControl(el('details', { class: 'controls node-settings', open: rest.some(g => isNewGroup(g)) || openGroups.has('*') || null, ontoggle: keepOpen('*') },
       el('summary', {}, 'All workflow settings ', el('small', {}, `${rest.length} nodes` + (changed ? ` · ${changed} changed` : ''))),
       el('small', { class: 'status', style: 'display:block;margin:4px 0 8px' },
         'Every setting in the workflow, grouped by node title. Title a node “📱 …” in ComfyUI to pin it to the top.'),
-      main.map(g => settingsGroup(g, false)), advancedBlock));
+      main.map(g => settingsGroup(g, false)), advancedBlock), 'settings', allGroupNodes));
   }
 
-  const reset = el('button', { class: 'ghost', type: 'button', style: 'margin-top:12px;width:100%' }, 'Reset settings to defaults');
+  const reset = el('button', { class: 'ghost controls-reset', type: 'button', style: 'margin-top:12px;width:100%' }, 'Reset settings to defaults');
   reset.onclick = () => {
     const all = savedControls(); delete all[selected.id]; store(CONTROLS_KEY, JSON.stringify(all));
     if (controls.captions.length) store(CAPTION_KEY, '{}');
@@ -955,6 +1090,17 @@ function renderControls() {
   };
   rows.push(reset);
   $('controls').replaceChildren(...rows);
+  $('controls-toolbar').classList.remove('hide');
+  renderControlsTabs({
+    models: controls.models.length || controls.loras.length || (controls.can_add_lora && controls.lora_options.length),
+    caption: controls.captions.length,
+    size: controls.size || fitOnly() || controls.video,
+    video: !!controls.video,
+    sampling: controls.samplers.length,
+    settings: pinned.length || rest.length || controls.detailers?.length,
+    settingsCount: pinned.length + rest.length
+  });
+  applyControlsFilter();
   renderSummary();
 }
 
@@ -1171,9 +1317,9 @@ function savedCaption() {
   catch (e) { return {}; }
 }
 const CAPTION_LABELS = {
-  model: 'Caption model', caption_type: 'Caption style', prompt_style: 'Caption style', preset: 'Caption style',
-  length: 'Length', caption_length: 'Length', content_mode: 'Content',
-  vulgar_slang: 'Vulgar slang', lighting: 'Lighting', camera_angle: 'Camera angle', shot_type: 'Shot type',
+  model: 'Caption / LLM model', caption_type: 'Caption style', prompt_style: 'Caption style', preset: 'Caption style',
+  length: 'Length', caption_length: 'Length', content_mode: 'Content (SFW / NSFW)',
+  vulgar_slang: 'Vulgar slang (NSFW)', lighting: 'Lighting', camera_angle: 'Camera angle', shot_type: 'Shot type',
   composition: 'Composition', depth_of_field: 'Depth of field', camera_settings: 'Camera settings',
   aesthetic_quality: 'Aesthetic quality', mention_mood: 'Mood'
 };
@@ -1214,8 +1360,9 @@ function captionSection(cap, changed) {
   });
   // Nodes with many switches (JoyCaption's extra options) fold them away so the section stays short.
   const on = Object.keys(values).filter(f => values[f] === true).length;
+  const extraSearch = Object.keys(values).filter(f => typeof values[f] === 'boolean').map(f => `${f} ${captionLabel(f)}`).join(' ').toLowerCase();
   const extras = !toggles.length ? null : toggles.length > 10
-    ? el('details', { class: 'controls' }, el('summary', {}, `Extra options `, el('small', {}, `${on} of ${toggles.length} on`)), el('div', { class: 'aspects' }, toggles))
+    ? el('details', { class: 'controls', 'data-search': extraSearch }, el('summary', {}, `Extra options `, el('small', {}, `${on} of ${toggles.length} on`)), el('div', { class: 'aspects' }, toggles))
     : el('div', { class: 'aspects' }, toggles);
   let naming = null;
   if (characterSupport?.node === cap.node) {
@@ -1229,10 +1376,15 @@ function captionSection(cap, changed) {
   }
   // The server switched explicit content / vulgar slang off for this workflow; say so, and how to turn them back on.
   const safety = cap.safety?.length ? el('small', { class: 'status', style: 'display:block;margin-top:2px' },
-    `Safe captions: ${cap.safety.join(', ')}. Change Content or Vulgar slang here to opt in for this workflow.`) : null;
-  return el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, 'Auto caption'),
+    `Safe captions: ${cap.safety.join(', ')}. Change Content (SFW / NSFW) or Vulgar slang here to opt in for this workflow.`) : null;
+  const searchTerms = [
+    'caption', 'auto caption', 'llm', 'vlm', 'sfw', 'nsfw', 'explicit', 'uncensored',
+    ...Object.keys(cap.options).flatMap(f => [f, captionLabel(f), ...(cap.options[f] || [])]),
+    ...Object.keys(values).map(f => `${f} ${captionLabel(f)}`)
+  ];
+  return tagControl(el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, 'Caption & LLM'),
     el('small', { class: 'status' }, 'Model and length are shared across auto-caption workflows; content, style and switches are per workflow.'),
-    safety, el('div', { class: 'settings-grid' }, selects), naming, extras);
+    safety, el('div', { class: 'settings-grid' }, selects), naming, extras), 'caption', searchTerms);
 }
 
 /* ---------- Workflow updates from the PC ---------- */
@@ -1324,7 +1476,12 @@ function settingsGroup(group, open) {
   const undo = el('button', { class: 'ghost', type: 'button' }, 'Defaults');
   undo.onclick = () => { for (const f of group.fields) values[f.name] = f.value; saveControls(); renderSummary(); renderControls(); };
   refresh();
-  return el('details', { class: 'controls node-group', open: open || isNewGroup(group) || openGroups.has(group.node) || null, ontoggle: keepOpen(group.node) },
+  const groupSearch = [
+    group.title, group.class || '',
+    ...group.fields.flatMap(f => [f.name, MobileTools.settingLabel(group, f), ...(f.options || [])])
+  ].join(' ').toLowerCase();
+  group.datasetSearch = groupSearch;
+  return el('details', { class: 'controls node-group', 'data-node': group.node, 'data-search': groupSearch, open: open || isNewGroup(group) || openGroups.has(group.node) || null, ontoggle: keepOpen(group.node) },
     el('summary', {}, (group.pinned ? '📱 ' : '') + group.title + ' ', isNewGroup(group) ? el('span', { class: 'badge updated' }, 'new') : null, count),
     grid.length ? el('div', { class: 'settings-grid' }, grid) : null,
     chips.length ? el('div', { class: 'aspects' }, chips) : null,
@@ -1647,7 +1804,7 @@ function openJob(job, focus) {
   const close = el('button', { class: 'ghost', type: 'button', 'aria-label': 'Close' }, '✕');
   const cancel = el('button', { class: 'ghost', type: 'button' }, '■ Cancel');
   const actions = el('div', { class: 'row' }, cancel);
-  const card = el('div', { class: 'panel job' },
+  const card = el('div', { class: 'panel job', 'data-job-id': job.id },
     el('div', { class: 'job-header' }, el('strong', {}, job.workflow), close),
     job.prompt ? el('small', { style: 'display:block;margin-top:4px;overflow-wrap:anywhere' }, job.prompt) : null,
     job.controlsText ? el('small', { style: 'display:block;overflow-wrap:anywhere' }, job.controlsText) : null,
@@ -1655,6 +1812,7 @@ function openJob(job, focus) {
     state, bar, live, results, actions);
 
   $('jobs').prepend(card);
+  if (typeof updateJobsHeader === 'function') updateJobsHeader();
   // Reopening a card must include time spent disconnected, using the saved submission time.
   const now = Date.now();
   const started = Number.isFinite(job.created) && job.created > 0 && job.created <= now ? job.created : now;
@@ -1666,6 +1824,7 @@ function openJob(job, focus) {
     openJobs.delete(job.id);
     card.remove();
     updateBadge();
+    if (typeof updateJobsHeader === 'function') updateJobsHeader();
   };
 
   cancel.onclick = async () => {
@@ -2299,7 +2458,12 @@ async function renderGallery(reset = true) {
   }
 }
 $('gallery-more').onclick = () => renderGallery(false);
-$('clear-gallery').onclick = () => { store(GALLERY_KEY, null); renderGallery(); showToast('Device list cleared. NAS history is retained.'); };
+$('clear-gallery').onclick = () => {
+  if (!confirm('Clear the local device list? Shared NAS history is retained.')) return;
+  store(GALLERY_KEY, null);
+  renderGallery();
+  showToast('Device list cleared. NAS history is retained.');
+};
 
 let gallerySearchTimer = null;
 $('gallery-search').oninput = e => {
@@ -2530,12 +2694,14 @@ $('forget').onclick = () => {
   nasJobs = []; sharedPresets = []; snippets = []; renderSnippets(); galleryOffset = 0; galleryHasMore = false;
   stream?.controller.abort(); stream = null; stopQueue();
   for (const entry of openJobs.values()) { entry.stopped = true; URL.revokeObjectURL(entry.live.src); }
-  openJobs.clear(); updateBadge(); $('jobs').replaceChildren(); $('gallery').replaceChildren();
+  openJobs.clear(); updateBadge(); $('jobs').replaceChildren(); updateJobsHeader(); $('gallery').replaceChildren();
   $('image-viewer').close();
   token = ''; catalog = null; selected = null; $('token').value = '';
   $('wake-pc').disabled = true;
   $('wake-status').textContent = 'Connect to check PC wake configuration.';
-  $('workflows').replaceChildren(el('p', { class: 'status' }, 'Connect in Settings to load workflows.'));
+  $('workflows').replaceChildren(el('div', { class: 'connect-callout' },
+    el('p', { class: 'status' }, 'Connect your NAS token to load workflows.'),
+    el('button', { class: 'secondary', id: 'go-settings', type: 'button', onclick: () => showTab('settings') }, 'Connect in Settings')));
   $('form').classList.add('hide'); $('unavailable-box').classList.add('hide');
   setStatus('Saved token cleared');
   showToast('Token cleared');
@@ -3496,7 +3662,8 @@ if (viewerStage && viewerZoom) {
   }, { passive: false });
 
   viewerStage.addEventListener('dblclick', () => {
-    viewerZoom.value = '1';
+    const cur = parseFloat(viewerZoom.value) || 1;
+    viewerZoom.value = cur > 1 ? '1' : '2';
     viewerZoom.dispatchEvent(new Event('input'));
   });
 }

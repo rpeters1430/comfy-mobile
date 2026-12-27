@@ -43,14 +43,14 @@
         <button class="chip" data-kind="edit" type="button">Edit</button>
         <button class="chip" data-kind="video" type="button">Video</button>
       </div>
-      <div class="wf-list" id="workflows"><p class="status">Connect in Settings to load workflows.</p></div>
+      <div class="wf-list" id="workflows"><div class="connect-callout"><p class="status">Connect your NAS token to load workflows.</p><button class="secondary" id="go-settings" type="button">Connect in Settings</button></div></div>
       <details class="unavailable hide" id="unavailable-box">
         <summary id="unavailable-summary">Unavailable</summary>
         <div class="wf-list" id="unavailable"></div>
       </details>
       <details class="recipes" id="recipes-box">
         <summary id="recipes-summary">Recipes</summary>
-        <div class="row between"><p class="status" id="recipes-status">Recipes saved in LoRA Manager on the PC.</p><button class="ghost" id="recipes-sync" type="button">↻ Sync</button></div>
+        <div class="row between"><p class="status" id="recipes-status">Recipes saved in LoRA Manager on the PC.</p><button class="ghost" id="recipes-sync" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>Sync</button></div>
         <div class="gallery" id="recipes"></div>
       </details>
     </div>
@@ -62,6 +62,10 @@
       </div>
 
       <form class="panel hide" id="form">
+      <div class="wf-jump-bar" id="wf-jump-bar">
+        <span id="wf-jump-name">Workflow</span>
+        <button class="ghost" id="wf-change" type="button">Change workflow</button>
+      </div>
       <h2 id="form-title">Workflow</h2>
       <details class="controls" id="named-presets">
         <summary>Shared presets</summary>
@@ -81,9 +85,9 @@
         <label for="prompt">Prompt</label>
         <textarea id="prompt" placeholder="Describe what you want to create…" spellcheck="false"></textarea>
         <div class="row prompt-help hide" id="prompt-help">
-          <button class="ghost hide" type="button" id="prompt-enhance">✨ Enhance</button>
-          <button class="ghost hide" type="button" id="prompt-describe">📷 Describe a photo</button>
-          <button class="ghost hide" type="button" id="prompt-undo">↶ Undo</button>
+          <button class="ghost hide" type="button" id="prompt-enhance"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Enhance</button>
+          <button class="ghost hide" type="button" id="prompt-describe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M9 6l1.5-2h3L15 6"/></svg>Describe a photo</button>
+          <button class="ghost hide" type="button" id="prompt-undo"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Undo</button>
           <input type="file" id="prompt-describe-file" accept="image/*" class="hide">
         </div>
         <p class="status" id="prompt-help-status" role="status"></p>
@@ -95,14 +99,16 @@
           <label for="negative-prompt">Negative prompt</label>
           <textarea id="negative-prompt" placeholder="Things to avoid (e.g. blurry, deformed, watermark)…" spellcheck="false" style="min-height:72px"></textarea>
         </div>
-        <label style="margin-top:8px">Wallpaper style</label>
-        <div class="aspects" id="styles" role="group" aria-label="Wallpaper style"></div>
-        <small class="status" id="style-hint" style="display:block;margin-top:4px"></small>
         <div class="row" style="margin-top:6px">
           <select id="saved-prompts" aria-label="Saved prompts" style="flex:1"><option value="">Saved prompts…</option></select>
-          <button class="ghost" id="save-prompt" type="button">★ Save</button>
-          <button class="ghost" id="delete-prompt" type="button" aria-label="Delete selected saved prompt">🗑</button>
+          <button class="ghost" id="save-prompt" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8l-5.8 3.1 1.1-6.5L2.6 9.8l6.5-.9z"/></svg>Save</button>
+          <button class="ghost" id="delete-prompt" type="button" aria-label="Delete selected saved prompt"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
         </div>
+        <details class="controls" id="style-box">
+          <summary>Wallpaper style<small id="style-summary"></small></summary>
+          <div class="aspects" id="styles" role="group" aria-label="Wallpaper style"></div>
+          <small class="status" id="style-hint" style="display:block;margin-top:4px"></small>
+        </details>
         <p id="wildcard-hint" class="status hide" role="status"></p>
         <details class="controls" id="snippets-box">
           <summary>Snippets &amp; wildcards</summary>
@@ -123,7 +129,12 @@
         <summary>Models &amp; settings<small id="controls-summary"></small></summary>
         <p class="status" id="controls-state" role="status" aria-live="polite"></p>
         <button class="secondary hide" id="controls-retry" type="button">Retry loading settings</button>
+        <div id="controls-toolbar" class="controls-toolbar hide">
+          <input id="controls-search" type="search" placeholder="Find a setting (e.g. LLM, NSFW, steps, LoRA…)" autocomplete="off" spellcheck="false" aria-label="Find a workflow setting">
+          <div class="aspects controls-tabs" id="controls-tabs" role="group" aria-label="Settings sections"></div>
+        </div>
         <div id="controls"></div>
+        <p id="controls-empty" class="status hide" role="status"></p>
       </details>
       <details class="controls hide" id="reading-box">
         <summary>How the app reads this workflow<small id="reading-summary"></small></summary>
@@ -141,7 +152,7 @@
           <label for="seed">Seed</label>
           <div class="row" style="margin-top:6px">
             <input id="seed" type="number" min="0" inputmode="numeric" placeholder="Random each run" style="margin:0;flex:1">
-            <button class="ghost" id="seed-dice" type="button" title="Clear for random seed" style="flex:none;min-width:44px;padding:0 12px">🎲</button>
+            <button class="ghost" id="seed-dice" type="button" title="Clear for random seed" aria-label="Clear for random seed" style="flex:none;min-width:44px;padding:0 12px"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="9" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="9" cy="15" r="1"/><circle cx="15" cy="15" r="1"/></svg></button>
             <button class="ghost" id="seed-plus" type="button" title="Seed + 1" style="flex:none;min-width:38px;padding:0 8px">+1</button>
             <button class="ghost" id="seed-minus" type="button" title="Seed - 1" style="flex:none;min-width:38px;padding:0 8px">-1</button>
           </div>
@@ -152,13 +163,16 @@
         </div>
       </div>
       <p class="status" style="margin:4px 0 0">Leave seed empty for a random seed each run. With a fixed seed, runs use seed, seed+1, …</p>
-      <label class="switch"><input type="checkbox" id="check-settings" checked> Check settings before generating</label>
-      <button type="button" class="ghost" id="preview-model-guidance">Preview model-aware guidance</button>
-      <div id="model-guidance-results" class="status" role="status" aria-live="polite"></div>
-      <div id="auto-loras-row" class="hide">
-        <label class="switch"><input type="checkbox" id="auto-loras"> Auto-add matching LoRAs</label>
-        <p class="status" style="margin:0">Adds up to two LoRAs whose training tags match your prompt or reviewed caption, plus their trigger words. For photo workflows, use caption review so there is a description to match.</p>
-      </div>
+      <details class="controls" id="run-options-box">
+        <summary>More run options</summary>
+        <label class="switch"><input type="checkbox" id="check-settings" checked> Check settings before generating</label>
+        <button type="button" class="ghost" id="preview-model-guidance">Preview model-aware guidance</button>
+        <div id="model-guidance-results" class="status" role="status" aria-live="polite"></div>
+        <div id="auto-loras-row" class="hide">
+          <label class="switch"><input type="checkbox" id="auto-loras"> Auto-add matching LoRAs</label>
+          <p class="status" style="margin:0">Adds up to two LoRAs whose training tags match your prompt or reviewed caption, plus their trigger words. For photo workflows, use caption review so there is a description to match.</p>
+        </div>
+      </details>
       <details class="controls" id="adviser-box">
         <summary>AI settings review</summary>
         <p class="status">Ask your selected AI to review this workflow. Suggestions are optional and require your approval.</p>
@@ -180,10 +194,14 @@
         <p class="status" id="adviser-status" role="status" aria-live="polite"></p>
         <div id="adviser-results"></div>
       </details>
+      <p id="form-error" class="status error" role="alert"></p>
       <button class="primary" id="generate" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.1 6.9L21 12l-6.9 2.1L12 21l-2.1-6.9L3 12l6.9-2.1z"/></svg>Generate</button>
-      <p id="form-error" class="status error" role="alert" style="margin-top:8px"></p>
     </form>
 
+    <div id="jobs-header" class="hide">
+      <h3>Active &amp; recent jobs</h3>
+      <button class="ghost" id="jobs-clear-done" type="button">Clear finished</button>
+    </div>
     <div id="jobs"></div>
     </div>
   </section>
@@ -199,13 +217,13 @@
       </div>
       <div class="row gallery-filters">
         <select id="gallery-workflow" aria-label="Filter by workflow"><option value="">All workflows</option></select>
-        <button class="chip" id="gallery-favorites" aria-pressed="false" type="button">★ Favorites</button>
+        <button class="chip" id="gallery-favorites" aria-pressed="false" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8l-5.8 3.1 1.1-6.5L2.6 9.8l6.5-.9z"/></svg>Favorites</button>
         <button class="chip" id="gallery-select" aria-pressed="false" type="button">Select</button>
       </div>
       <div class="bulk-bar hide" id="bulk-bar" role="group" aria-label="Selected jobs">
         <span id="bulk-count" class="status" role="status">0 selected</span>
         <div class="row">
-          <button class="secondary" id="bulk-share" type="button">↗ Share</button>
+          <button class="secondary" id="bulk-share" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13"/></svg>Share</button>
           <button class="secondary" id="bulk-favorite" type="button">★ Favorite</button>
           <button class="ghost" id="bulk-remove" type="button">Remove</button>
         </div>

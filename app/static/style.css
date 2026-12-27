@@ -12,9 +12,11 @@
   --md-tertiary-container: #6f3720;
   --md-on-tertiary-container: #ffdbcf;
   --md-error: #ffb4ab;
+  --md-on-error: #ffb4ab;
   --md-error-container: #93000a;
   --md-on-error-container: #ffdad6;
   --md-success: #a0d49b;
+  --md-on-success: #a0d49b;
   --md-success-container: #1f5123;
   --md-on-success-container: #bcf0b5;
   --md-warning: #f2c063;
@@ -139,6 +141,13 @@ p, small, .muted { color: var(--md-on-surface-variant); }
 .status { font: var(--type-body-m); color: var(--md-on-surface); }
 .status.ok { color: var(--md-on-success); }
 .status.error { color: var(--md-on-error); }
+#form-error:not(:empty) {
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
+  border-radius: var(--shape-md);
+  padding: 10px 14px;
+  margin: 8px 0;
+}
 .hide { display: none !important; }
 
 /* Text fields (filled, rounded). iOS zooms on focus below 16px. */
@@ -673,6 +682,42 @@ a.button {
   margin-top: 2px;
 }
 
+.wf-jump-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  margin-bottom: 12px;
+  border-radius: var(--shape-full);
+  background: var(--md-surface-container-high);
+}
+.wf-jump-bar span {
+  font: var(--type-label-m);
+  color: var(--md-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wf-jump-bar button { min-height: 36px; padding: 0 12px; flex: none; }
+#jobs-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+}
+#jobs-header h3 { margin: 0; font: var(--type-title-m); }
+.connect-callout {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 12px;
+  border-radius: var(--shape-lg-inc);
+  background: var(--md-surface-container-high);
+}
+.connect-callout p { margin: 0; }
+
 /* Desktop / Mobile workspace helpers */
 .create-workspace { display: contents; }
 .empty-workspace { display: none !important; }
@@ -951,6 +996,8 @@ dialog::backdrop { background: var(--md-scrim); }
     margin-top: 0;
   }
 
+  .wf-jump-bar { display: none; }
+
   #form {
     margin-top: 0;
   }
@@ -1084,6 +1131,10 @@ dialog::backdrop { background: var(--md-scrim); }
 }
 
 /* All workflow settings (one section per node) */
+.controls-toolbar { margin: 4px 0 8px; }
+#controls-search { min-height: 46px; padding: 10px 14px; margin: 6px 0; }
+.controls-tabs { margin-top: 6px; }
+.controls-tabs .chip { flex: none; }
 details.node-settings { margin-top: 12px; }
 details.node-group { margin-top: 8px; }
 details.node-group summary .badge { margin-right: 6px; vertical-align: middle; }
