@@ -344,6 +344,8 @@ async function prepareImage(file) {
 
 async function pickImage(i, file) {
   const slot = slots[i];
+  const request = Symbol('upload');
+  slot.request = request;
   if (slot.preview) URL.revokeObjectURL(slot.preview);
   Object.assign(slot, { name: null, error: null, uploading: true, preview: URL.createObjectURL(file) });
   renderSlots();
@@ -351,13 +353,13 @@ async function pickImage(i, file) {
     const body = await prepareImage(file);
     const r = await api('/uploads', { method: 'POST', body, headers: { 'Content-Type': body.type || 'application/octet-stream' } });
     // With the PC off the NAS keeps the photo, for a job held until the PC is back.
-    if (slots[i] === slot) Object.assign(slot, { name: r.name, held: !!r.held });
+    if (slots[i] === slot && slot.request === request) Object.assign(slot, { name: r.name, held: !!r.held });
   } catch (e) {
+    if (slots[i] !== slot || slot.request !== request) return;
     slot.error = e.message;
     $('form-error').textContent = e.message;
   } finally {
-    slot.uploading = false;
-    renderSlots();
+    if (slots[i] === slot && slot.request === request) { slot.uploading = false; renderSlots(); }
   }
 }
 
@@ -570,6 +572,29 @@ function modelSelect(options, value, base, label, only = false) {
   return select;
 }
 
+function searchableModelSelect(select, label) {
+  const search = el('input', { type: 'search', placeholder: `Filter ${label}…`, 'aria-label': `Filter ${label}`, autocomplete: 'off' });
+  const status = el('small', { class: 'status', role: 'status' });
+  const hint = label.includes('LoRA') ? el('small', { class: 'status' }, 'Shows compatible and unknown families; the current choice is kept.') : null;
+  search.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); } };
+  search.oninput = () => {
+    const query = search.value.trim().toLowerCase();
+    let matches = 0;
+    for (const group of select.querySelectorAll('optgroup')) {
+      let visible = 0;
+      for (const option of group.children) {
+        const match = !query || `${option.textContent} ${option.value}`.toLowerCase().includes(query);
+        if (match) matches++;
+        option.hidden = !match && !option.selected;
+        if (!option.hidden) visible++;
+      }
+      group.hidden = !visible;
+    }
+    status.textContent = query ? `${matches} matching options${matches ? '' : ' — current selection kept'}` : '';
+  };
+  return el('div', {}, search, select, hint, status);
+}
+
 // A warning line under a LoRA picker (the pickers re-render when the pick changes).
 function loraFamilyNote(name, base) {
   const checkpoint = controls?.models?.length === 1 ? choices?.models?.[controls.models[0].node] : '';
@@ -737,7 +762,7 @@ async function loadControls(wf, restored = null) {
   controls = choices = null;
   controlsReady = false;
   setGenerateLoading(true);
-  controlsFilter = 'all';
+  controlsFilter = 'essential';
   controlsQuery = '';
   $('controls-search').value = '';
   $('controls-toolbar').classList.add('hide');
@@ -777,8 +802,7 @@ async function loadControls(wf, restored = null) {
     // A runnable workflow without adjustable nodes is valid; do not block Generate.
     controlsReady = true;
     setGenerateLoading(false);
-    $('controls-box').classList.add('hide');
-    $('controls-state').textContent = '';
+    $('controls-state').textContent = 'This workflow does not expose adjustable model or node settings.';
     return;
   }
   try {
@@ -847,7 +871,7 @@ async function loadControls(wf, restored = null) {
     $('negative-prompt-box').classList.add('hide');
   }
   renderPromptLoraTriggers();
-  $('controls-state').textContent = '';
+  $('controls-state').textContent = !controls.models.length ? 'This workflow does not expose an adjustable image model.' : '';
   $('controls-retry').classList.add('hide');
   $('auto-loras-row').classList.toggle('hide', !controls.can_add_lora);
   if (controls.loras.length || controls.can_add_lora) loadLoraInfo(wf);
@@ -893,8 +917,9 @@ function chosenSize(c) {
   return controls?.size && c?.aspect ? aspectSize(renderAspect(c.aspect, cinematicOn(c)), controls.size) : controls?.size || null;
 }
 
-let controlsFilter = 'all';
+let controlsFilter = 'essential';
 let controlsQuery = '';
+let searchOpenState = null;
 
 function tagControl(node, section, searchTerms) {
   node.dataset.section = section;
@@ -903,12 +928,14 @@ function tagControl(node, section, searchTerms) {
 }
 
 function renderControlsTabs(has) {
-  const tabs = [['all', 'All']];
+  const tabs = [['essential', 'Essentials'], ['all', 'All settings']];
   if (has.models) tabs.push(['models', 'Models & LoRAs']);
   if (has.caption) tabs.push(['caption', 'Caption & LLM']);
   if (has.size) tabs.push(['size', has.video ? 'Size & Video' : 'Size']);
   if (has.sampling) tabs.push(['sampling', 'Sampler']);
   if (has.settings) tabs.push(['settings', has.settingsCount ? `Other (${has.settingsCount})` : 'Other']);
+  if (controlsFilter === 'essential' && !Array.from($('controls').children).some(child =>
+    ['models', 'caption', 'size'].includes(child.dataset.section) || child.dataset.essential === 'true')) controlsFilter = 'all';
   if (!tabs.some(([id]) => id === controlsFilter)) controlsFilter = 'all';
   const showTabs = tabs.length > 2;
   $('controls-tabs').classList.toggle('hide', !showTabs);
@@ -933,7 +960,8 @@ function applyControlsFilter() {
   for (const child of $('controls').children) {
     const sec = child.dataset.section;
     if (!sec) continue; // Reset button stays visible when not searching, or hide when searching
-    const tabMatch = searching || controlsFilter === 'all' || sec === controlsFilter;
+    const essential = ['models', 'caption', 'size'].includes(sec) || child.dataset.essential === 'true';
+    const tabMatch = searching || controlsFilter === 'all' || (controlsFilter === 'essential' ? essential : sec === controlsFilter);
     const queryMatch = !searching || MobileTools.matchesControlQuery(child.dataset.search || child.textContent, q);
     const show = tabMatch && queryMatch;
     child.classList.toggle('hide', !show);
@@ -963,9 +991,9 @@ function applyControlsFilter() {
           else sub.open = openGroups.has('advanced');
         }
       }
-    } else if (sec === 'caption') {
+    } else if (sec === 'caption' && searching) {
       const extras = child.querySelector('details.controls');
-      if (extras) extras.open = searching && MobileTools.matchesControlQuery(extras.dataset.search || extras.textContent, q);
+      if (extras) extras.open = MobileTools.matchesControlQuery(extras.dataset.search || extras.textContent, q);
     }
   }
   const resetBtn = $('controls').querySelector('.controls-reset');
@@ -975,8 +1003,18 @@ function applyControlsFilter() {
 }
 
 $('controls-search').addEventListener('input', e => {
+  const wasSearching = !!controlsQuery.trim();
+  const searching = !!e.target.value.trim();
+  if (!wasSearching && searching) searchOpenState = Array.from($('controls').querySelectorAll('details'), node => [node, node.open]);
   controlsQuery = e.target.value;
   applyControlsFilter();
+  if (wasSearching && !searching && searchOpenState) {
+    for (const [node, open] of searchOpenState) if (node.isConnected) node.open = open;
+    searchOpenState = null;
+  }
+});
+$('controls-search').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); }
 });
 
 function renderControls() {
@@ -986,11 +1024,12 @@ function renderControls() {
   if (controlNews) rows.push(controlNewsBox());
 
   for (const m of controls.models) {
-    const select = modelSelect(m.options, choices.models[m.node], familyOf(choices.models[m.node]), m.field === 'unet_name' ? 'Diffusion model' : 'Checkpoint');
+    const modelLabel = m.field === 'unet_name' ? 'Image model (diffusion)' : 'Image model (checkpoint)';
+    const select = modelSelect(m.options, choices.models[m.node], familyOf(choices.models[m.node]), modelLabel);
     // Re-render so the LoRA pickers regroup and re-check against the new checkpoint's family.
     select.onchange = () => { choices.models[m.node] = select.value; saveControls(); renderSummary(); renderControls(); };
-    rows.push(tagControl(el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, m.field === 'unet_name' ? 'Diffusion model' : 'Checkpoint'), select),
-      'models', [m.field, ...(m.options || [])]));
+    rows.push(tagControl(el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, modelLabel), searchableModelSelect(select, modelLabel)),
+      'models', ['image model', 'model', m.field, ...(m.options || [])]));
   }
 
   for (const l of controls.loras) {
@@ -1008,7 +1047,7 @@ function renderControls() {
       box.classList.toggle('off', !choice.on);
       update();
     };
-    box.append(el('div', { class: 'row between' }, el('label', { style: 'margin:0' }, 'LoRA'), toggle), select, warn,
+    box.append(el('div', { class: 'row between' }, el('label', { style: 'margin:0' }, 'LoRA'), toggle), searchableModelSelect(select, 'LoRA'), warn,
       el('div', { class: 'row' }, ...strengthRow(choice, strength)), loraHints(choice));
     rows.push(tagControl(box, 'models', ['lora', choice.name]));
   }
@@ -1024,7 +1063,7 @@ function renderControls() {
       remove.onclick = () => { choices.extra.splice(i, 1); update(); renderControls(); };
       rows.push(tagControl(el('div', { class: 'lora' },
         el('div', { class: 'row between' }, el('label', { style: 'margin:0' }, `Extra LoRA ${i + 1}`), remove),
-        select, warn, el('div', { class: 'row' }, ...strengthRow(choice, strength)), loraHints(choice)), 'models', ['lora', choice.name]));
+        searchableModelSelect(select, `Extra LoRA ${i + 1}`), warn, el('div', { class: 'row' }, ...strengthRow(choice, strength)), loraHints(choice)), 'models', ['lora', choice.name]));
     });
     if (choices.extra.length < MAX_EXTRA_LORAS && controls.lora_options.length) {
       const add = el('button', { class: 'ghost', type: 'button', style: 'margin-top:10px;width:100%' },
@@ -1043,7 +1082,11 @@ function renderControls() {
   for (const cap of controls.captions) rows.push(captionSection(cap, () => { saveControls(); renderSummary(); }));
   if (controls.size || fitOnly()) rows.push(tagControl(sizeSection(() => { saveControls(); renderSummary(); }), 'size', ['size', 'resolution', 'aspect', 'wallpaper', 'upscale', 'fit', 'cinematic']));
   if (controls.video) rows.push(tagControl(videoSection(() => { saveControls(); renderSummary(); }), 'size', ['video', 'seconds', 'length', 'resolution', 'fps']));
-  if (controls.samplers.some(smp => Number.isInteger(smp.values.steps))) rows.push(tagControl(qualitySection(), 'sampling', ['quality', 'fast', 'balanced', 'best', 'steps']));
+  if (controls.samplers.some(smp => Number.isInteger(smp.values.steps))) {
+    const quality = tagControl(qualitySection(), 'sampling', ['quality', 'fast', 'balanced', 'best', 'steps']);
+    quality.dataset.essential = 'true';
+    rows.push(quality);
+  }
   // With no full-generation pass the first refine pass re-draws an input photo (image-to-image).
   const fromPhoto = !controls.samplers.some(smp => smp.role === 'base') && controls.samplers[0];
   for (const smp of controls.samplers) {
@@ -1062,7 +1105,11 @@ function renderControls() {
 
   const groups = controls.settings || [];
   const pinned = groups.filter(g => g.pinned);
-  for (const group of pinned) rows.push(tagControl(settingsGroup(group, true), 'settings', [group.datasetSearch || '']));
+  for (const group of pinned) {
+    const row = tagControl(settingsGroup(group, true), 'settings', [group.datasetSearch || '']);
+    row.dataset.essential = 'true';
+    rows.push(row);
+  }
   const rest = groups.filter(g => !g.pinned);
   if (rest.length) {
     const changed = rest.filter(g => groupChanged(g)).length;
@@ -1073,12 +1120,12 @@ function renderControls() {
       open: advanced.some(g => isNewGroup(g)) || openGroups.has('advanced') || null },
       el('summary', {}, 'Advanced ', el('small', {}, `${advanced.length} nodes` + (advancedChanged ? ` · ${advancedChanged} changed` : ''))),
       advanced.map(g => settingsGroup(g, false))) : null;
-    const allGroupNodes = rest.map(g => g.datasetSearch || g.title);
-    rows.push(tagControl(el('details', { class: 'controls node-settings', open: rest.some(g => isNewGroup(g)) || openGroups.has('*') || null, ontoggle: keepOpen('*') },
+    const settingsBlock = el('details', { class: 'controls node-settings', open: rest.some(g => isNewGroup(g)) || openGroups.has('*') || null, ontoggle: keepOpen('*') },
       el('summary', {}, 'All workflow settings ', el('small', {}, `${rest.length} nodes` + (changed ? ` · ${changed} changed` : ''))),
       el('small', { class: 'status', style: 'display:block;margin:4px 0 8px' },
         'Every setting in the workflow, grouped by node title. Title a node “📱 …” in ComfyUI to pin it to the top.'),
-      main.map(g => settingsGroup(g, false)), advancedBlock), 'settings', allGroupNodes));
+      main.map(g => settingsGroup(g, false)), advancedBlock);
+    rows.push(tagControl(settingsBlock, 'settings', Array.from(settingsBlock.querySelectorAll('.node-group'), g => g.dataset.search)));
   }
 
   const reset = el('button', { class: 'ghost controls-reset', type: 'button', style: 'margin-top:12px;width:100%' }, 'Reset settings to defaults');
@@ -1410,7 +1457,7 @@ function controlNewsBox() {
 /* ---------- All workflow settings (node_settings.py) ---------- */
 // Sections stay open across re-renders (changing a model or LoRA redraws the whole panel).
 const openGroups = new Set();
-function keepOpen(key) { return function () { this.open ? openGroups.add(key) : openGroups.delete(key); }; }
+function keepOpen(key) { return function () { if (!controlsQuery.trim()) this.open ? openGroups.add(key) : openGroups.delete(key); }; }
 function groupChanged(group) {
   return group.fields.some(f => choices.settings?.[group.node]?.[f.name] !== f.value);
 }
@@ -1681,8 +1728,11 @@ $('form').onsubmit = async event => {
         await submitJob(all[i], i === 0);
       } catch (e) {
         // The PC is off: offer to keep the remaining runs on the NAS until it is back.
-        if (!e.detail?.offline || !e.detail.can_hold) throw e;
-        if (!await offerHold(all.slice(i))) throw Error('ComfyUI PC is offline. Nothing was queued.');
+        if (!e.detail?.offline || !e.detail.can_hold) throw Error(`${i} of ${all.length} jobs queued. ${all.length - i} not queued: ${e.message}`);
+        let held;
+        try { held = await offerHold(all.slice(i)); }
+        catch (holdError) { throw Error(`${i} of ${all.length} jobs queued; ${all.length - i} not queued. Could not hold remaining jobs: ${holdError.message}`); }
+        if (!held) throw Error(`ComfyUI PC is offline. ${i} of ${all.length} jobs queued; ${all.length - i} not queued.`);
         break;
       }
     }
@@ -2619,7 +2669,12 @@ async function renderQueue() {
     $('queue-status').textContent = /ComfyUI request failed/.test(e.message) ? 'The ComfyUI PC is offline.' : 'Queue unavailable: ' + e.message;
     try { r = { running: [], pending: [], held: (await api('/deferred')).items }; } catch (err) {}
   }
-  if (!r || revision !== queueRevision) return;
+  if (revision !== queueRevision) return;
+  if (!r) {
+    $('queue-running').replaceChildren(); $('queue-pending').replaceChildren();
+    $('held-panel').classList.add('hide');
+    return;
+  }
   const none = text => [el('p', { class: 'status' }, text)];
   $('queue-running').replaceChildren(...(r.running.length ? r.running.map(queueRow) : none('Nothing running.')));
   $('queue-pending').replaceChildren(...(r.pending.length ? r.pending.map(queueRow) : none('Nothing waiting.')));
@@ -2919,6 +2974,8 @@ $('preset-load').onclick = async () => {
 $('preset-delete').onclick = async () => {
   const id = $('preset-select').value;
   if (!id) return;
+  const name = sharedPresets.find(p => p.id === id)?.name || 'this preset';
+  if (!confirm(`Delete “${name}” from the NAS? It will be removed for all devices.`)) return;
   $('preset-delete').disabled = true;
   try {
     await api(`/presets/${id}`, { method: 'DELETE' });

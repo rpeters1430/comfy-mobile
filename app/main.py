@@ -420,8 +420,12 @@ async def validate_workflow(workflow_id: str, authorization: str | None = Header
             errors = [str(exc)]
             return {'format': 'ui', 'runnable': False, 'errors': errors, 'warnings': [],
                     'hints': workflow_reading.hints(errors)}
+    safety_changes = caption_safety.safe_defaults(graph, info, name)
     check = inspect_workflow(graph, info)
     controls = find_controls(graph, info)
+    for caption in controls['captions']:
+        if caption['node'] in safety_changes:
+            caption['safety'] = safety_changes[caption['node']]
     extras = {'caption_review': capability(graph, info), 'trigger_words': trigger_target(graph, info) is not None,
               'characters': characters.support(graph, info)}
     return {**check, 'controls': controls, **extras, 'hints': workflow_reading.hints(check.get('errors')),

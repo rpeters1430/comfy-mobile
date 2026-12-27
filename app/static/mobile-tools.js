@@ -292,9 +292,15 @@
         Object.entries(preset.sampling[smp.node]).every(([field, value]) => sampling?.[smp.node]?.[field] === value));
     }) || '';
   }
+  function matchesControlQuery(text, query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return true;
+    const hay = String(text || '').toLowerCase();
+    return q.split(/\s+/).every(term => hay.includes(term));
+  }
   const api = { nasJob, mergeHistory, captionText, withVisionFixes, visionBaseSampler, presetJob, preferredWorkflows, photoDetails, modelGroups, choicesFromJob,
     hasWildcards, expandPrompt, sseEvents, galleryMatches, fieldLabel, isStandaloneSwitch, settingLabel, settingFits, restoreSettings, settingsPayload,
-    controlKeys, controlChanges, qualitySampling, qualityLevel };
+    controlKeys, controlChanges, qualitySampling, qualityLevel, matchesControlQuery };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MobileTools = api;
 })(globalThis);

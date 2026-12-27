@@ -875,6 +875,7 @@ dialog::backdrop { background: var(--md-scrim); }
   box-shadow: 0 0 0 8px var(--md-surface-container);
 }
 .adviser-apply .status:empty { display: none; }
+.adviser-apply button { scroll-margin-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 108px); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

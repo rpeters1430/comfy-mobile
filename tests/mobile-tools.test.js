@@ -157,3 +157,15 @@ test('quality chips scale steps from the workflow defaults and match back', () =
  assert.equal(turbo.sampling['11'].steps, 30);
  assert.equal(qualitySampling(samplers, 'nope', []), null);
 });
+
+test('matchesControlQuery matches multi-word setting queries case-insensitively', () => {
+ const { matchesControlQuery } = require('../app/static/mobile-tools.js');
+ const haystack = 'Caption & LLM Caption / LLM model qwen3-vl Content (SFW / NSFW) Vulgar slang (NSFW)';
+ assert.equal(matchesControlQuery(haystack, ''), true);
+ assert.equal(matchesControlQuery(haystack, '   '), true);
+ assert.equal(matchesControlQuery(haystack, 'llm'), true);
+ assert.equal(matchesControlQuery(haystack, 'nsfw'), true);
+ assert.equal(matchesControlQuery(haystack, 'llm model'), true);
+ assert.equal(matchesControlQuery(haystack, 'caption sfw'), true);
+ assert.equal(matchesControlQuery(haystack, 'denoise'), false);
+});

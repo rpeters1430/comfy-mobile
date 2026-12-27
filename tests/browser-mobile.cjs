@@ -10,7 +10,10 @@ const imageName = 'mobile_' + 'a'.repeat(32) + '.png';
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64');
 const controls = {models:[{node:'3',field:'ckpt_name',value:'base',options:['base','alternate']}],loras:[],samplers:[{node:'7',role:'base',values:{steps:30,cfg:7,sampler_name:'euler',scheduler:'normal'}}],captions:[],
  lora_options:[],upscale_options:[],sampler_options:['euler','dpmpp_2m'],scheduler_options:['normal'],can_add_lora:false,size:null,can_fit:true,can_crop:true,
- negative_prompt:{node:'4',default:'blurry'}};
+ negative_prompt:{node:'4',default:'blurry'}, settings:[
+  {node:'20',title:'Caption engine',class:'HiddenLanguageEngine',pinned:false,advanced:false,fields:[{name:'language_model',type:'combo',value:'qwen',options:['qwen','other']}]},
+  {node:'21',title:'Advanced engine',class:'SpecialImageLoader',pinned:false,advanced:true,fields:[{name:'image_model_id',type:'combo',value:'image-a',options:['image-a','image-b']}]}
+ ]};
 const workflows = [{id:'edit.json',name:'Photo_Edit',runnable:true,image_inputs:1,takes_prompt:false,node_types:['LoadImage']},
  {id:'text.json',name:'Text_Image',runnable:true,image_inputs:0,takes_prompt:true,node_types:['KSampler']}];
 const library = {id:jobId,workflow:'Photo Edit',prompt:'',created:1700000000,status:'success',
@@ -22,7 +25,7 @@ const output = {status:'success',completed:true,errors:[],outputs:[{node:'9',kin
   const name = new URL(req.url,'http://localhost').pathname;
   if (name === '/image.png') { res.setHeader('Content-Type','image/png'); return res.end(png); }
   const file = path.join(root, name === '/' ? 'index.html' : name.slice(1));
-  if (!file.startsWith(root + '/') || !fs.existsSync(file)) {res.statusCode=404;return res.end();}
+  if (path.relative(root, file).startsWith('..') || !fs.existsSync(file)) {res.statusCode=404;return res.end();}
   res.setHeader('Content-Type', file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.html')?'text/html':'application/json');
   res.end(fs.readFileSync(file));
  });
@@ -96,6 +99,49 @@ const output = {status:'success',completed:true,errors:[],outputs:[{node:'9',kin
   assert.equal(await page.evaluate(async()=>{const wf=catalog.workflows[0];const loading=selectWorkflow(wf);await refresh();await loading;return controlsReady;}),true);
   assert.equal(await page.locator('#reading li').count(),2);assert.equal(await page.locator('#reading-summary').textContent(),'1 thing to check');assert.equal(await page.locator('#reading-box').evaluate(e=>e.open),true);
   delayValidation = false;
+  assert.equal(await page.getByRole('button', {name:'Essentials'}).getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.evaluate(async () => {
+    const originalApi = api, originalPrepare = prepareImage;
+    const replies = [];
+    api = () => new Promise(resolve => replies.push(resolve));
+    prepareImage = async file => file;
+    try {
+      const first = pickImage(0, new File(['a'], 'a.png', {type:'image/png'}));
+      const second = pickImage(0, new File(['b'], 'b.png', {type:'image/png'}));
+      await Promise.resolve();
+      replies[1]({name:'new.png'}); await second;
+      replies[0]({name:'old.png'}); await first;
+      return slots[0].name;
+    } finally { api = originalApi; prepareImage = originalPrepare; slots[0].name = null; renderSlots(); }
+  }), 'new.png');
+  assert.equal(await page.getByLabel('Image model (checkpoint)', {exact:true}).isVisible(), true);
+  await page.getByLabel('Filter Image model (checkpoint)').fill('alternate');
+  assert.match(await page.locator('#controls').textContent(), /1 matching options/);
+  await page.getByLabel('Filter Image model (checkpoint)').fill('');
+  assert.equal(await page.locator('[data-node="20"]').isVisible(), false);
+  await page.getByRole('button', {name:'All settings'}).click();
+  assert.equal(await page.locator('[data-node="20"]').count(), 1);
+  await page.locator('#controls > details.node-settings > summary').click();
+  await page.locator('[data-node="20"] > summary').click();
+  assert.equal(await page.locator('[data-node="20"]').evaluate(e => e.open), true);
+  await page.getByRole('button', {name:'Essentials'}).click();
+  // Searching must find underlying node and field names, including folded advanced groups.
+  await page.locator('#controls-search').fill('HiddenLanguageEngine');
+  assert.equal(await page.locator('[data-node="20"]').isVisible(), true);
+  await page.locator('#controls-search').fill('image_model_id');
+  assert.equal(await page.locator('[data-node="21"]').isVisible(), true);
+  await page.evaluate(() => { window.searchSubmitCount = 0; document.querySelector('#form').addEventListener('submit', () => window.searchSubmitCount++); });
+  await page.locator('#controls-search').press('Enter');
+  await page.locator('#controls-search').press('Control+Enter');
+  assert.equal(await page.evaluate(() => window.searchSubmitCount), 0);
+  assert.equal(submissions.length, 0);
+  await page.locator('#controls-search').fill('nothing matches this');
+  assert.equal(await page.locator('#controls-empty').isVisible(), true);
+  await page.locator('#controls-search').fill('');
+  assert.equal(await page.locator('[data-node="20"]').evaluate(e => e.open), true);
+  console.log('PASS settings search and Enter key');
+  controls.settings = [];
+  await page.evaluate(() => { controls.settings = []; renderControls(); });
   // A workflow that sets its own render size still offers phone wallpapers, fitted after rendering.
   await page.getByRole('button',{name:'Galaxy S+ / Ultra (1440×3120)'}).click();
   assert.deepEqual(await page.evaluate(()=>controlsPayload(choices).fit),{width:1440,height:3120});
