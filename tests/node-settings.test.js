@@ -51,3 +51,24 @@ test('run again keeps whether the job named characters', () => {
   assert.equal(tools.choicesFromJob({ controls: { characters: true } }).characters, true);
   assert.equal(tools.choicesFromJob({ controls: {} }).characters, false);
 });
+
+test('model pickers and sampler values leave the Other list', () => {
+  const f = (name, role) => ({ name, type: 'int', value: 1, ...(role ? { role } : {}) });
+  const split = tools.splitSettings([
+    { node: '1', title: 'Pinned', pinned: true, fields: [f('ckpt', 'image_model'), f('steps', 'sampling')] },
+    { node: '2', title: 'Server', fields: [f('model', 'llm_model')] },
+    { node: '3', title: 'Pack', fields: [f('steps', 'sampling'), f('lora_1', 'lora'), f('tile')] },
+    groups[0]]);
+  assert.deepEqual(split.image.map(x => [x.group.node, x.field.name]), [['1', 'ckpt']]);
+  assert.deepEqual(split.llm.map(x => x.group.node), ['2']);
+  assert.deepEqual(split.sampling.map(g => [g.node, g.part, g.fields.length]), [['3', 'sampling', 1]]);
+  assert.deepEqual(split.lora.map(g => g.node), ['3']);
+  assert.deepEqual(split.rest.map(g => [g.node, g.fields.map(x => x.name)]), [['1', ['steps']], ['3', ['tile']], ['2', ['scale', 'enabled', 'mode', 'steps']]]);
+  assert.equal(split.rest[2], groups[0]);
+});
+
+test('typed LLM model names stay names', () => {
+  const field = { name: 'model', type: 'text', format: 'model', value: 'a' };
+  for (const ok of ['qwen3-vl:8b', 'hf.co/org/m:Q8_0']) assert.equal(tools.settingFits(field, ok), true);
+  for (const bad of ['', '../x', 'http://x', '/x']) assert.equal(tools.settingFits(field, bad), false);
+});

@@ -3,17 +3,17 @@ import math
 import re
 
 if __package__:
-    from app import node_settings
+    from app import field_roles, node_settings
     from app.settings_check import LABELS, LORA_TAG, family, widget_loras
     from app.workflow_conversion import _enum_options
     from app.workflow_markers import role as marker_role
 else:  # flat imports inside the Docker image
+    import field_roles
     import node_settings
     from settings_check import LABELS, LORA_TAG, family, widget_loras
     from workflow_conversion import _enum_options
     from workflow_markers import role as marker_role
 
-MODEL_FIELDS = {"CheckpointLoaderSimple": "ckpt_name", "UNETLoader": "unet_name"}
 LORA_LOADERS = ("LoraLoader", "LoraLoaderModelOnly")
 STRING_PRIMITIVES = ("PrimitiveString", "PrimitiveStringMultiline")
 MAX_EXTRA_LORAS = 4
@@ -495,12 +495,15 @@ def _negative_prompt(graph):
 
 
 def find_controls(graph: dict, object_info: dict) -> dict:
-    models, loras = [], []
+    models, loras, files = [], [], field_roles.image_files(object_info)
     for node_id, node in graph.items():
-        field = MODEL_FIELDS.get(node["class_type"])
-        if field and isinstance(node["inputs"].get(field), str):
+        field = field_roles.loader_field(object_info, node, files)
+        if field:
             models.append({"node": node_id, "field": field, "value": node["inputs"][field],
                            "options": _options(object_info, node["class_type"], field)})
+            title = (node.get("_meta") or {}).get("title")
+            if title:  # tells two loaders apart (Wan's high and low noise models)
+                models[-1]["title"] = title
         elif node["class_type"] in LORA_LOADERS and isinstance(node["inputs"].get("lora_name"), str):
             loras.append({"node": node_id, "value": node["inputs"]["lora_name"],
                           "strength": node["inputs"].get("strength_model", 1.0)})
@@ -508,11 +511,8 @@ def find_controls(graph: dict, object_info: dict) -> dict:
     size, from_photo = _base_size(graph, latents[0]) if latents else (None, False)
     lora_options = _options(object_info, "LoraLoaderModelOnly", "lora_name") or _options(object_info, "LoraLoader", "lora_name")
     loras += _syntax_loras(graph, lora_options) + _widget_loras(graph, lora_options)
-    # Same family rules as the settings check, so the phone's grouping and its warnings agree.
-    names = {name for m in models for name in m["options"]} | set(lora_options)
-    families = {name: LABELS[fam] for name in names if (fam := family(name))}
     saves = bool(_saves(graph))
-    found = {"models": models, "loras": loras, "lora_options": lora_options, "families": families,
+    found = {"models": models, "loras": loras, "lora_options": lora_options,
             "can_add_lora": _lora_anchor(graph, models) is not None,
             "samplers": _samplers(graph), "size": size, "size_from_photo": from_photo, "captions": _captions(graph, object_info),
             "can_fit": saves and "ImageScale" in object_info,
@@ -522,7 +522,12 @@ def find_controls(graph: dict, object_info: dict) -> dict:
             "sampler_options": _options(object_info, "KSampler", "sampler_name"),
             "scheduler_options": _options(object_info, "KSampler", "scheduler"), "negative_prompt": _negative_prompt(graph)}
     # Everything else the workflow lets you set, so new nodes added on the PC show up on the phone too.
-    found["settings"] = node_settings.find(graph, object_info, _owned(found, graph))
+    idle = active_nodes(graph, object_info, switches=False) - active_nodes(graph, object_info)
+    found["settings"] = node_settings.find(graph, object_info, _owned(found, graph), lora_options, idle)
+    # Same family rules as the settings check, so the phone's grouping and its warnings agree.
+    names = {name for m in models for name in m["options"]} | set(lora_options)
+    names |= {o for g in found["settings"] for f in g["fields"] if f.get("role") in ("image_model", "lora") for o in f.get("options", ())}
+    found["families"] = {name: LABELS[fam] for name in names if (fam := family(name))}
     return found
 
 

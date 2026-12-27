@@ -383,7 +383,9 @@ function setPromptUndo(text) {
 }
 
 function pickedCheckpoint() {
-  return controls?.models?.length ? choices?.models?.[controls.models[0].node] || '' : '';
+  if (controls?.models?.length) return choices?.models?.[controls.models[0].node] || '';
+  const custom = MobileTools.splitSettings(controls?.settings).image[0];
+  return custom ? choices?.settings?.[custom.group.node]?.[custom.field.name] || '' : '';
 }
 
 async function promptHelp(button, message, run) {
@@ -560,7 +562,9 @@ function familyOf(name) { return controls?.families?.[name] || ''; }
 
 // The checkpoint's family, which LoRAs must match; empty when unknown or the workflow mixes families.
 function baseFamily() {
-  const fams = new Set(controls.models.map(m => familyOf(choices.models[m.node])));
+  const custom = MobileTools.splitSettings(controls.settings).image;
+  const fams = new Set([...controls.models.map(m => familyOf(choices.models[m.node])),
+    ...custom.map(({ group, field }) => familyOf(choices.settings?.[group.node]?.[field.name]))]);
   return fams.size === 1 ? [...fams][0] : '';
 }
 
@@ -871,7 +875,8 @@ async function loadControls(wf, restored = null) {
     $('negative-prompt-box').classList.add('hide');
   }
   renderPromptLoraTriggers();
-  $('controls-state').textContent = !controls.models.length ? 'This workflow does not expose an adjustable image model.' : '';
+  $('controls-state').textContent = controls.models.length || MobileTools.splitSettings(controls.settings).image.length ? ''
+    : 'No image model picker was found in this workflow. Search below, or look under All settings.';
   $('controls-retry').classList.add('hide');
   $('auto-loras-row').classList.toggle('hide', !controls.can_add_lora);
   if (controls.loras.length || controls.can_add_lora) loadLoraInfo(wf);
@@ -935,7 +940,7 @@ function renderControlsTabs(has) {
   if (has.sampling) tabs.push(['sampling', 'Sampler']);
   if (has.settings) tabs.push(['settings', has.settingsCount ? `Other (${has.settingsCount})` : 'Other']);
   if (controlsFilter === 'essential' && !Array.from($('controls').children).some(child =>
-    ['models', 'caption', 'size'].includes(child.dataset.section) || child.dataset.essential === 'true')) controlsFilter = 'all';
+    ['models', 'caption', 'size'].some(id => inSection(child, id)) || child.dataset.essential === 'true')) controlsFilter = 'all';
   if (!tabs.some(([id]) => id === controlsFilter)) controlsFilter = 'all';
   const showTabs = tabs.length > 2;
   $('controls-tabs').classList.toggle('hide', !showTabs);
@@ -953,6 +958,9 @@ function renderControlsTabs(has) {
   }));
 }
 
+// Which tabs a row belongs to: data-section can name more than one ("models caption").
+const inSection = (child, id) => (child.dataset.section || '').split(' ').includes(id);
+
 function applyControlsFilter() {
   const q = controlsQuery.trim();
   const searching = q.length > 0;
@@ -960,8 +968,8 @@ function applyControlsFilter() {
   for (const child of $('controls').children) {
     const sec = child.dataset.section;
     if (!sec) continue; // Reset button stays visible when not searching, or hide when searching
-    const essential = ['models', 'caption', 'size'].includes(sec) || child.dataset.essential === 'true';
-    const tabMatch = searching || controlsFilter === 'all' || (controlsFilter === 'essential' ? essential : sec === controlsFilter);
+    const essential = ['models', 'caption', 'size'].some(id => inSection(child, id)) || child.dataset.essential === 'true';
+    const tabMatch = searching || controlsFilter === 'all' || (controlsFilter === 'essential' ? essential : inSection(child, controlsFilter));
     const queryMatch = !searching || MobileTools.matchesControlQuery(child.dataset.search || child.textContent, q);
     const show = tabMatch && queryMatch;
     child.classList.toggle('hide', !show);
@@ -991,6 +999,8 @@ function applyControlsFilter() {
           else sub.open = openGroups.has('advanced');
         }
       }
+    } else if (child.matches('details.size-box')) {
+      child.open = searching ? show : controlsFilter === 'size' || openGroups.has('size');
     } else if (sec === 'caption' && searching) {
       const extras = child.querySelector('details.controls');
       if (extras) extras.open = MobileTools.matchesControlQuery(extras.dataset.search || extras.textContent, q);
@@ -1021,16 +1031,24 @@ function renderControls() {
   if (!controls || !choices) return;
   const rows = [];
   const base = baseFamily();
+  const split = MobileTools.splitSettings(controls.settings);
+  const save = () => { saveControls(); renderSummary(); };
   if (controlNews) rows.push(controlNewsBox());
 
   for (const m of controls.models) {
-    const modelLabel = m.field === 'unet_name' ? 'Image model (diffusion)' : 'Image model (checkpoint)';
+    // With several loaders (Wan's high and low noise models) the node's title says which one this is.
+    const modelLabel = (m.field === 'unet_name' ? 'Image model (diffusion)' : 'Image model (checkpoint)')
+      + (controls.models.length > 1 ? ` · ${m.title || `node ${m.node}`}` : '');
     const select = modelSelect(m.options, choices.models[m.node], familyOf(choices.models[m.node]), modelLabel);
     // Re-render so the LoRA pickers regroup and re-check against the new checkpoint's family.
     select.onchange = () => { choices.models[m.node] = select.value; saveControls(); renderSummary(); renderControls(); };
     rows.push(tagControl(el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, modelLabel), searchableModelSelect(select, modelLabel)),
       'models', ['image model', 'model', m.field, ...(m.options || [])]));
   }
+  // Pickers on other nodes (custom loaders, LLM server connections), and the caption nodes' own LLM, right after them.
+  for (const { group, field } of split.image) rows.push(modelSettingRow('Image model', group, field, save));
+  for (const cap of controls.captions) if (cap.options.model) rows.push(captionModelRow(cap, save));
+  for (const { group, field } of split.llm) rows.push(modelSettingRow('LLM model', group, field, save));
 
   for (const l of controls.loras) {
     const choice = choices.loras[l.node];
@@ -1079,7 +1097,9 @@ function renderControls() {
     }
   }
 
-  for (const cap of controls.captions) rows.push(captionSection(cap, () => { saveControls(); renderSummary(); }));
+  for (const group of split.lora) rows.push(tagControl(settingsGroup(group, false), 'models', ['lora', group.title]));
+
+  for (const cap of controls.captions) if (Object.keys(cap.values).some(f => f !== 'model' || !cap.options.model)) rows.push(captionSection(cap, save));
   if (controls.size || fitOnly()) rows.push(tagControl(sizeSection(() => { saveControls(); renderSummary(); }), 'size', ['size', 'resolution', 'aspect', 'wallpaper', 'upscale', 'fit', 'cinematic']));
   if (controls.video) rows.push(tagControl(videoSection(() => { saveControls(); renderSummary(); }), 'size', ['video', 'seconds', 'length', 'resolution', 'fps']));
   if (controls.samplers.some(smp => Number.isInteger(smp.values.steps))) {
@@ -1095,6 +1115,7 @@ function renderControls() {
       : controls.samplers.length > 1 ? `Base sampler (${smp.class})` : 'Sampler';
     rows.push(tagControl(samplerSection(smp, title, () => { saveControls(); renderSummary(); }), 'sampling', ['sampler', 'steps', 'cfg', 'scheduler', 'denoise', smp.class]));
   }
+  for (const group of split.sampling) rows.push(tagControl(settingsGroup(group, true), 'sampling', ['sampler', group.title, group.class]));
   if (controls.detailers?.length) {
     const chip = el('button', { class: 'chip', type: 'button', 'aria-pressed': String(!!choices.skipDetailers) }, '⚡ Skip face detailer');
     chip.onclick = () => { choices.skipDetailers = !choices.skipDetailers; chip.setAttribute('aria-pressed', String(choices.skipDetailers)); saveControls(); renderSummary(); };
@@ -1103,7 +1124,7 @@ function renderControls() {
       'settings', ['speed', 'face detailer', 'skip']));
   }
 
-  const groups = controls.settings || [];
+  const groups = split.rest;
   const pinned = groups.filter(g => g.pinned);
   for (const group of pinned) {
     const row = tagControl(settingsGroup(group, true), 'settings', [group.datasetSearch || '']);
@@ -1139,11 +1160,11 @@ function renderControls() {
   $('controls').replaceChildren(...rows);
   $('controls-toolbar').classList.remove('hide');
   renderControlsTabs({
-    models: controls.models.length || controls.loras.length || (controls.can_add_lora && controls.lora_options.length),
-    caption: controls.captions.length,
+    models: controls.models.length || controls.loras.length || split.image.length || split.lora.length || (controls.can_add_lora && controls.lora_options.length),
+    caption: controls.captions.length || split.llm.length,
     size: controls.size || fitOnly() || controls.video,
     video: !!controls.video,
-    sampling: controls.samplers.length,
+    sampling: controls.samplers.length || split.sampling.length,
     settings: pinned.length || rest.length || controls.detailers?.length,
     settingsCount: pinned.length + rest.length
   });
@@ -1151,11 +1172,53 @@ function renderControls() {
   renderSummary();
 }
 
+// A model picker that lives on a node without a dedicated control: `kind` says what it is, the title where it is.
+function modelSettingRow(kind, group, field, changed) {
+  const values = choices.settings[group.node], label = `${kind} · ${group.title}`;
+  const pick = value => { values[field.name] = value; changed(); };
+  let input;
+  if (field.type === 'combo') {
+    const select = kind === 'Image model' ? modelSelect(field.options, values[field.name], familyOf(values[field.name]), label)
+      : el('select', { 'aria-label': label }, el('optgroup', { label: 'Models' }, field.options.map(o => new Option(o, o))));
+    select.value = values[field.name];
+    select.onchange = () => { pick(select.value); if (kind === 'Image model') renderControls(); };
+    input = field.options.length > 8 ? searchableModelSelect(select, label) : select;
+  } else {
+    const text = el('input', { type: 'text', 'aria-label': label, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: 200 });
+    text.value = values[field.name];
+    text.onchange = () => {
+      const value = text.value.trim();
+      if (!MobileTools.settingFits(field, value)) { text.value = values[field.name]; return showToast('Enter a model name'); }
+      text.value = value; pick(value);
+    };
+    input = el('div', {}, text, el('small', { class: 'status' }, 'Type the name as the LLM server lists it. ComfyUI does not share the list.'));
+  }
+  return tagControl(el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, label), input),
+    kind === 'LLM model' ? 'models caption' : 'models', [kind, 'model', field.name, group.class, ...(kind === 'LLM model' ? ['vlm', 'caption'] : ['checkpoint', 'unet', 'diffusion'])]);
+}
+
+function captionModelRow(cap, changed) {
+  const label = 'LLM model (captions)', values = choices.caption[cap.node];
+  const options = cap.options.model.includes(values.model) ? cap.options.model : [values.model, ...cap.options.model];
+  const select = el('select', { 'aria-label': label, title: cap.tips?.model || null },
+    el('optgroup', { label: 'Models' }, options.map(o => new Option(o, o))));
+  select.value = values.model;
+  select.onchange = () => { captionUpdate(cap, 'model', select.value); changed(); };
+  return tagControl(el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, label), options.length > 8 ? searchableModelSelect(select, label) : select,
+    el('small', { class: 'status' }, 'Shared across auto-caption workflows.')), 'models caption', ['llm', 'vlm', 'caption model', cap.class]);
+}
+
 function sizeSection(changed) {
   const note = el('small', { class: 'status', style: 'display:block;margin-top:6px;font-weight:600;color:var(--text)' });
   const hint = el('small', { class: 'status', style: 'display:block;margin-top:2px' });
 
+  const summary = el('small', {});
   function updateDisplay() {
+    describe();
+    const preset = SCREEN_PRESETS.find(x => x.id === choices.preset);
+    summary.textContent = ' ' + (preset ? preset.label : choices.aspect || note.textContent);
+  }
+  function describe() {
     const size = chosenSize(choices);
     let desc = controls.size_from_photo ? 'Same shape as your photo' : 'Workflow default size';
     if (choices.preset) {
@@ -1289,7 +1352,11 @@ function sizeSection(changed) {
   refreshChips();
   updateDisplay();
 
-  return el('div', { class: 'lora' },
+  // Folded, with the current pick in its title: the preset list is long and would push everything else away.
+  return el('details', { class: 'controls size-box', ontoggle: function () {
+    if (!controlsQuery.trim() && controlsFilter !== 'size') this.open ? openGroups.add('size') : openGroups.delete('size');
+  } },
+    el('summary', {}, 'Image size & wallpaper', summary),
     // Phone wallpapers by brand; the Cinematic switch sits under the Pixel row it belongs to.
     WALLPAPER_GROUPS.flatMap(g => {
       const chips = wpChips.filter((_, i) => phonePresets[i].group === g.id);
@@ -1378,27 +1445,29 @@ function captionLabel(field) {
 }
 const captionStyle = cap => cap.style || (cap.options.caption_type ? 'caption_type' : null);
 
+function captionUpdate(cap, field, value) {
+  choices.caption[cap.node][field] = value;
+  if (SHARED_CAPTION_FIELDS.includes(field)) {
+    const shared = savedCaption();
+    shared[field] = value;
+    store(CAPTION_KEY, JSON.stringify(shared));
+  } else if (field !== captionStyle(cap)) {
+    (choices.captionToggles[cap.node] ||= {})[field] = value;   // picked on the phone, for this workflow only
+  }
+}
+
 function captionSection(cap, changed) {
   const values = choices.caption[cap.node];
   const tips = cap.tips || {};
   const style = captionStyle(cap);
-  const update = (field, value) => {
-    values[field] = value;
-    if (SHARED_CAPTION_FIELDS.includes(field)) {
-      const shared = savedCaption();
-      shared[field] = value;
-      store(CAPTION_KEY, JSON.stringify(shared));
-    } else if (field !== style) {
-      (choices.captionToggles[cap.node] ||= {})[field] = value;   // picked on the phone, for this workflow only
-    }
-    changed();
-  };
-  const selects = Object.keys(cap.options).map(field => {
+  const update = (field, value) => { captionUpdate(cap, field, value); changed(); };
+  // The model has its own row next to the image model (captionModelRow).
+  const selects = Object.keys(cap.options).filter(field => field !== 'model').map(field => {
     const options = cap.options[field].includes(values[field]) ? cap.options[field] : [values[field], ...cap.options[field]];
     const select = el('select', { 'aria-label': captionLabel(field), title: tips[field] || null }, options.map(o => new Option(o, o)));
     select.value = values[field];
     select.onchange = () => update(field, select.value);
-    return el('div', { style: field === 'model' || field === style ? 'grid-column:1/-1' : null }, el('label', {}, captionLabel(field)), select);
+    return el('div', { style: field === style ? 'grid-column:1/-1' : null }, el('label', {}, captionLabel(field)), select);
   });
   const toggles = Object.keys(values).filter(f => typeof values[f] === 'boolean').map(field => {
     const chip = el('button', { class: 'chip', type: 'button', 'aria-pressed': String(values[field]), title: tips[field] || null }, captionLabel(field));
@@ -1429,8 +1498,8 @@ function captionSection(cap, changed) {
     ...Object.keys(cap.options).flatMap(f => [f, captionLabel(f), ...(cap.options[f] || [])]),
     ...Object.keys(values).map(f => `${f} ${captionLabel(f)}`)
   ];
-  return tagControl(el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, 'Caption & LLM'),
-    el('small', { class: 'status' }, 'Model and length are shared across auto-caption workflows; content, style and switches are per workflow.'),
+  return tagControl(el('div', { class: 'lora' }, el('label', { style: 'margin:0' }, 'Caption'),
+    el('small', { class: 'status' }, 'Length is shared across auto-caption workflows; content, style and switches are per workflow.'),
     safety, el('div', { class: 'settings-grid' }, selects), naming, extras), 'caption', searchTerms);
 }
 
@@ -1462,7 +1531,7 @@ function groupChanged(group) {
   return group.fields.some(f => choices.settings?.[group.node]?.[f.name] !== f.value);
 }
 function settingsGroup(group, open) {
-  const values = choices.settings[group.node];
+  const values = choices.settings[group.node], key = group.part ? `${group.node}:${group.part}` : group.node;
   const count = el('small', {});
   const refresh = () => {
     const n = group.fields.filter(f => values[f.name] !== f.value).length;
@@ -1528,7 +1597,7 @@ function settingsGroup(group, open) {
     ...group.fields.flatMap(f => [f.name, MobileTools.settingLabel(group, f), ...(f.options || [])])
   ].join(' ').toLowerCase();
   group.datasetSearch = groupSearch;
-  return el('details', { class: 'controls node-group', 'data-node': group.node, 'data-search': groupSearch, open: open || isNewGroup(group) || openGroups.has(group.node) || null, ontoggle: keepOpen(group.node) },
+  return el('details', { class: 'controls node-group', 'data-node': key, 'data-search': groupSearch, open: open || isNewGroup(group) || openGroups.has(key) || null, ontoggle: keepOpen(key) },
     el('summary', {}, (group.pinned ? '📱 ' : '') + group.title + ' ', isNewGroup(group) ? el('span', { class: 'badge updated' }, 'new') : null, count),
     grid.length ? el('div', { class: 'settings-grid' }, grid) : null,
     chips.length ? el('div', { class: 'aspects' }, chips) : null,
@@ -1592,6 +1661,11 @@ function videoPayload(c) {
 function controlsText(c) {
   if (!c) return '';
   const parts = Object.values(c.models || {}).map(fileLabel);
+  const split = MobileTools.splitSettings(controls?.settings);
+  for (const { group, field } of split.image) parts.push(fileLabel(c.settings?.[group.node]?.[field.name] ?? field.value));
+  const llms = [...(controls?.captions || []).map(cap => cap.options.model && c.caption?.[cap.node]?.model),
+    ...split.llm.map(({ group, field }) => c.settings?.[group.node]?.[field.name] ?? field.value)].filter(Boolean);
+  if (llms.length) parts.push('LLM ' + [...new Set(llms.map(fileLabel))].join(', '));
   const loras = [...Object.values(c.loras || {}).filter(l => l.on), ...(c.extra || [])];
   if (loras.length) parts.push(loras.map(l => `${fileLabel(l.name)} ${Number(l.strength).toFixed(2)}`).join(', '));
   const fit = fitSize(c), size = fit?.width ? fit : chosenSize(c);

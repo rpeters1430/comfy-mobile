@@ -89,7 +89,9 @@ def describe(ui, graph, controls, object_info, extras=None):
     elif controls.get("samplers"):
         lines.append(_line("Negative", "No single negative prompt text found, so it is not editable here. Title it "
                            f"'{LABELS['negative']}' to change that.", "info"))
-    picks = [f"{len(controls.get('models') or [])} model", f"{len(controls.get('loras') or [])} LoRA",
+    roles = [f.get("role") for g in controls.get("settings") or [] for f in g["fields"]]
+    llms = roles.count("llm_model") + sum("model" in cap.get("options", {}) for cap in controls.get("captions") or [])
+    picks = [f"{len(controls.get('models') or []) + roles.count('image_model')} image model", f"{llms} LLM", f"{len(controls.get('loras') or [])} LoRA",
              f"{len(controls.get('samplers') or [])} sampler"]
     lines.append(_line("Controls", ", ".join(p + ("" if p.startswith("1 ") else "s") for p in picks)
                        + (", image size" if controls.get("size") else "") + (", video" if controls.get("video") else "")
