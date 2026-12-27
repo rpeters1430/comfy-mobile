@@ -96,6 +96,10 @@ def describe(ui, graph, controls, object_info, extras=None):
     lines.append(_line("Controls", ", ".join(p + ("" if p.startswith("1 ") else "s") for p in picks)
                        + (", image size" if controls.get("size") else "") + (", video" if controls.get("video") else "")
                        + (", face detailer" if controls.get("detailers") else "") + "."))
+    source = controls.get("model_source")
+    if source:
+        lines.append(_line("Image model", f"Loaded by '{source['title']}' ({source['class']}), which has no model dropdown the app "
+                           f"can read. Its inputs: {', '.join(source['fields']) or 'none'}.", "warn"))
     hidden = [k for k, n in graph.items() if marker_role((n.get("_meta") or {}).get("title")) == "hide"]
     settings = controls.get("settings") or []
     text = f"{len(settings)} other node{'s' if len(settings) != 1 else ''} with settings you can change"

@@ -12,13 +12,13 @@ if __package__:
     from .research import Research, candidates, plain_markdown, settings_excerpt, verify_facts, version_section, VARIANT
     from .adviser_ai import AI, AIError, AIConfig, DEFAULT_URLS, LOCAL_PROVIDERS
     from .adviser_store import Store
-    from .settings_check import _chain, manager_loras
+    from .settings_check import _chain, manager_loras, row_loras
     from .recipes import SAMPLERS, SCHEDULERS
 else:
     from research import Research, candidates, plain_markdown, settings_excerpt, verify_facts, version_section, VARIANT
     from adviser_ai import AI, AIError, AIConfig, DEFAULT_URLS, LOCAL_PROVIDERS
     from adviser_store import Store
-    from settings_check import _chain, manager_loras
+    from settings_check import _chain, manager_loras, row_loras
     from recipes import SAMPLERS, SCHEDULERS
 
 
@@ -47,6 +47,8 @@ def targets(graph):
             if kind=='lora' and inputs.get('strength_model',1)==0 and inputs.get('strength_clip',0)==0: continue
             seen.add(name); found.append({'file':name,'kind':kind})
     for node_id,node in graph.items():
+        for row in row_loras(node['inputs']):
+            if row['on'] and row['strength'] and row['name'] not in seen: seen.add(row['name']); found.append({'file':row['name'],'kind':'lora'})
         if 'LoraManager' in node['class_type']:
             for name,_ in manager_loras(graph,node_id):
                 if name not in seen: seen.add(name); found.append({'file':name,'kind':'lora'})
@@ -200,7 +202,7 @@ def workflow_context(graph,controls,library=None):
     if len(models)==1 and not speed:
         # LoRA pickers on nodes that still feed an output; `8@0`/`25#0` name an entry inside a LoRA Manager node.
         for lora in controls.get('loras',[]):
-            if lora['node'].split('@')[0].split('#')[0] in graph and lora['strength']:
+            if lora['node'].split('@')[0].split('#')[0] in graph and lora['strength'] and lora.get('on',True):
                 allowed.append({'node':lora['node'],'field':'strength','lora':lora['value'],'current':lora['strength'],'min':0,'max':2})
     passes=[]
     for c in controls['samplers']:

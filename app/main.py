@@ -16,7 +16,7 @@ if __package__:
     from .adviser_ai import AI, AIError
     from .workflow_validation import inspect_workflow, load_workflow
     from .workflow_sync import WorkflowSync, bounded_get
-    from .workflow_conversion import convert_ui, ConversionError
+    from .workflow_conversion import convert_ui, ConversionError, normalize_object_info
     from .workflow_controls import ControlError, MAX_EXTRA_LORAS, _options, apply_controls, find_controls, run_details
     from .workflow_jobs import JobError, MAX_UPLOAD, VIDEO_EXT, apply_job, check_view, cover, job_summary, safe_output, UPLOAD_NAME, upload_name, upscale_graph, view_query
     from .job_store import JOB_ID, JobStore
@@ -39,7 +39,7 @@ else:
     from adviser_ai import AI, AIError
     from workflow_validation import inspect_workflow, load_workflow
     from workflow_sync import WorkflowSync, bounded_get
-    from workflow_conversion import convert_ui, ConversionError
+    from workflow_conversion import convert_ui, ConversionError, normalize_object_info
     from workflow_controls import ControlError, MAX_EXTRA_LORAS, _options, apply_controls, find_controls, run_details
     from workflow_jobs import JobError, MAX_UPLOAD, VIDEO_EXT, apply_job, check_view, cover, job_summary, safe_output, UPLOAD_NAME, upload_name, upscale_graph, view_query
     from job_store import JOB_ID, JobStore
@@ -170,6 +170,7 @@ async def get_object_info(force_refresh: bool = False) -> dict:
     # one (the usual case, refetched every minute) keeps them, so the catalog doesn't reconvert every workflow.
     if digest != _object_info_cache.get("digest"):
         _catalog_inspect_cache.clear()
+    normalize_object_info(data)
     _object_info_cache.update(data=data, expires_at=now + 60.0, digest=digest)
     return data
 
@@ -525,7 +526,7 @@ class Job(BaseModel):
     images: list[str] = Field(default_factory=list,max_length=8)
     seed: int | None = Field(default=None,ge=0,le=18446744073709551615)
     models: dict[str,str] = Field(default_factory=dict,max_length=8)
-    loras: dict[str,LoraChoice] = Field(default_factory=dict,max_length=16)
+    loras: dict[str,LoraChoice] = Field(default_factory=dict,max_length=40)
     extra_loras: list[LoraChoice] = Field(default_factory=list,max_length=MAX_EXTRA_LORAS)
     sampling: dict[str,dict[str,str|float]] = Field(default_factory=dict,max_length=8)
     size: dict[str,int] | None = None

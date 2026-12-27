@@ -165,6 +165,22 @@ const output = {status:'success',completed:true,errors:[],outputs:[{node:'9',kin
   assert.equal(await page.getByLabel('LLM model · VLM Connection',{exact:true}).isVisible(),true);
   assert.equal(await page.getByLabel('Image model · Wrapper loader',{exact:true}).isVisible(),false);
   await page.locator('#controls-search').fill('');
+  // Power LoRA Loader rows: a checkpoint picker plus one LoRA picker per row; picking a file turns an off row on.
+  await page.evaluate(() => {
+    const files = ['SDXL/detail.safetensors','SDXL/style.safetensors'];
+    controls = {...controls, settings: [], lora_options: files, can_add_lora: true, models: [{node:'1',field:'ckpt_name',value:'SDXL/a.safetensors',options:['SDXL/a.safetensors','SDXL/b.safetensors']}],
+      loras: [{node:'2@lora_1',value:files[0],strength:0.8,row:{}},{node:'2@lora_3',value:files[1],strength:0.6,on:false,row:{}}]};
+    choices = {...choices, extra: [], settings: {}, models: {'1':'SDXL/a.safetensors'}, loras: Object.fromEntries(controls.loras.map(l=>[l.node,{name:l.value,strength:l.strength,on:l.on!==false}]))};
+    controlsFilter = 'essential'; renderControls();
+  });
+  assert.equal(await page.getByLabel('Image model (checkpoint)',{exact:true}).isVisible(),true);
+  assert.equal(await page.getByLabel('LoRA',{exact:true}).count(),2);
+  assert.doesNotMatch(await page.locator('#controls').textContent(), /null/);
+  assert.deepEqual(await page.evaluate(()=>controlsPayload(choices).loras || {}),{});
+  if (process.env.SHOT) await page.locator('#controls-box').screenshot({path:process.env.SHOT.replace('.png','-lora.png')});
+  await page.getByLabel('LoRA',{exact:true}).nth(1).selectOption('SDXL/detail.safetensors');
+  assert.deepEqual(Object.keys(await page.evaluate(()=>controlsPayload(choices).loras)),['2@lora_3']);
+  assert.equal(await page.evaluate(()=>choices.loras['2@lora_3'].on),true);
   await page.evaluate(() => { controls = savedControls0; choices = savedChoices0; controlsFilter = 'essential'; saveControls(); renderControls(); });
   console.log('PASS model pickers on custom nodes');
   controls.settings = [];

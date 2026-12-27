@@ -4,17 +4,17 @@ import re
 
 if __package__:
     from app import field_roles, node_settings
-    from app.settings_check import LABELS, LORA_TAG, family, widget_loras
-    from app.workflow_conversion import _enum_options
+    from app.settings_check import LABELS, LORA_TAG, family, row_loras, widget_loras
+    from app.workflow_conversion import _enum_options, _resolve_choice
     from app.workflow_markers import role as marker_role
 else:  # flat imports inside the Docker image
     import field_roles
     import node_settings
-    from settings_check import LABELS, LORA_TAG, family, widget_loras
-    from workflow_conversion import _enum_options
+    from settings_check import LABELS, LORA_TAG, family, row_loras, widget_loras
+    from workflow_conversion import _enum_options, _resolve_choice
     from workflow_markers import role as marker_role
 
-LORA_LOADERS = ("LoraLoader", "LoraLoaderModelOnly")
+LORA_LOADERS = ("LoraLoader", "LoraLoaderModelOnly", "Lora Loader", "Load Lora")  # the last two: WAS, same fields
 STRING_PRIMITIVES = ("PrimitiveString", "PrimitiveStringMultiline")
 MAX_EXTRA_LORAS = 4
 MAX_STRENGTH = 5.0
@@ -101,7 +101,7 @@ def _syntax_loras(graph, lora_options):
 
 
 def _widget_loras(graph, lora_options):
-    """Each active entry of a LoRA Manager loader's LoRA list that names exactly one installed LoRA, as a LoRA picker."""
+    """Each entry of a LoRA Manager loader's LoRA list that names exactly one installed LoRA, as a LoRA picker."""
     by_stem = {}
     for option in lora_options:
         by_stem.setdefault(_stem(option), []).append(option)
@@ -109,12 +109,40 @@ def _widget_loras(graph, lora_options):
     for node_id, node in graph.items():
         if "LoraManager" not in node["class_type"]:
             continue
-        for index, entry in widget_loras(node["inputs"]):
+        for index, entry in widget_loras(node["inputs"], active_only=False):
             matches = by_stem.get(_stem(entry["name"]), [])
             if len(matches) == 1:
                 found.append({"node": f"{node_id}@{index}", "value": matches[0], "strength": float(entry["strength"]),
-                              "widget": {"node": node_id, "index": index}})
+                              "widget": {"node": node_id, "index": index}, **({} if entry.get("active", True) else {"on": False})})
     return found
+
+
+def _row_loras(graph, lora_options):
+    """Each filled row of a Power LoRA loader (WAS, rgthree) whose file is installed, as a LoRA picker."""
+    found = []
+    for node_id, node in graph.items():
+        for row in row_loras(node["inputs"]):
+            name = _resolve_choice(row["name"], lora_options)
+            if name in lora_options:
+                found.append({"node": f"{node_id}@{row['field']}", "value": name, "strength": row["strength"],
+                              "row": {"node": node_id, "field": row["field"]}, **({} if row["on"] else {"on": False})})
+    return found
+
+
+def _apply_row_lora(graph, control, choice):
+    """Strength 0 switches the row off and keeps the strength it had, as the node's own switch does."""
+    inputs, field, strength = graph[control["row"]["node"]]["inputs"], control["row"]["field"], _strength(choice["strength"])
+    if isinstance(inputs[field], dict):
+        row = inputs[field] = dict(inputs[field])
+        row["lora"], row["on"] = choice["name"], strength != 0
+        if strength:
+            if row.get("strengthTwo") == row["strength"]:
+                row["strengthTwo"] = strength
+            row["strength"] = strength
+    else:
+        inputs[field], inputs[f"{field}_enabled"] = choice["name"], strength != 0
+        if strength:
+            inputs[f"{field}_weight"] = strength
 
 
 def _apply_widget_lora(graph, control, choice):
@@ -163,8 +191,14 @@ def _owned(found, graph):
             owned.add((lora["syntax"]["node"], "value"))
         elif "widget" in lora:
             owned.add((lora["widget"]["node"], "loras"))
+        elif "row" in lora:
+            owned |= {(lora["row"]["node"], lora["row"]["field"] + end) for end in ("", "_enabled", "_weight")}
         else:
             owned |= {(lora["node"], f) for f in ("lora_name", "strength_model", "strength_clip")}
+    for node_id, node in graph.items():  # a Power LoRA loader declares 26 rows; the empty ones are not settings
+        for field, value in node["inputs"].items():
+            if value == "None" and re.fullmatch(r"lora_\d+", field) and f"{field}_enabled" in node["inputs"]:
+                owned |= {(node_id, field + end) for end in ("", "_enabled", "_weight")}
     for smp in found["samplers"]:
         owned |= {(smp["node"], f) for f in SAMPLER_FIELDS.get(smp["class"], ())}
     for node_id in _latents(graph):
@@ -494,6 +528,31 @@ def _negative_prompt(graph):
     return None
 
 
+def _model_source(graph, object_info):
+    """The node the samplers' image model comes from, for telling the user which loader the app can't read; or None."""
+    def linked_model(node):
+        for field, definition in _schema_inputs(object_info, node["class_type"]).items():
+            link = node["inputs"].get(field)
+            if isinstance(definition, list) and definition and definition[0] == "MODEL" and isinstance(link, list) and link and link[0] in graph:
+                return link[0]
+        return None
+
+    for node in graph.values():
+        if "MODEL" in (object_info.get(node["class_type"], {}).get("output") or []):
+            continue  # a patch or LoRA loader; start from what uses the finished model
+        current, seen = linked_model(node), set()
+        while current and current not in seen:
+            seen.add(current)
+            following = linked_model(graph[current])
+            if following is None:
+                source = graph[current]
+                return {"node": current, "class": source["class_type"], "title": (source.get("_meta") or {}).get("title") or source["class_type"],
+                        "fields": [f"{f} ({'list' if isinstance(d[0], list) else d[0]})" for f, d in _schema_inputs(object_info, source["class_type"]).items()
+                                   if isinstance(d, list) and d][:8]}
+            current = following
+    return None
+
+
 def find_controls(graph: dict, object_info: dict) -> dict:
     models, loras, files = [], [], field_roles.image_files(object_info)
     for node_id, node in graph.items():
@@ -510,7 +569,7 @@ def find_controls(graph: dict, object_info: dict) -> dict:
     latents = _latents(graph)
     size, from_photo = _base_size(graph, latents[0]) if latents else (None, False)
     lora_options = _options(object_info, "LoraLoaderModelOnly", "lora_name") or _options(object_info, "LoraLoader", "lora_name")
-    loras += _syntax_loras(graph, lora_options) + _widget_loras(graph, lora_options)
+    loras += _syntax_loras(graph, lora_options) + _widget_loras(graph, lora_options) + _row_loras(graph, lora_options)
     saves = bool(_saves(graph))
     found = {"models": models, "loras": loras, "lora_options": lora_options,
             "can_add_lora": _lora_anchor(graph, models) is not None,
@@ -524,6 +583,8 @@ def find_controls(graph: dict, object_info: dict) -> dict:
     # Everything else the workflow lets you set, so new nodes added on the PC show up on the phone too.
     idle = active_nodes(graph, object_info, switches=False) - active_nodes(graph, object_info)
     found["settings"] = node_settings.find(graph, object_info, _owned(found, graph), lora_options, idle)
+    if not models and not any(f.get("role") == "image_model" for g in found["settings"] for f in g["fields"]):
+        found["model_source"] = _model_source(graph, object_info)
     # Same family rules as the settings check, so the phone's grouping and its warnings agree.
     names = {name for m in models for name in m["options"]} | set(lora_options)
     names |= {o for g in found["settings"] for f in g["fields"] if f.get("role") in ("image_model", "lora") for o in f.get("options", ())}
@@ -713,6 +774,9 @@ def apply_controls(graph: dict, object_info: dict, models: dict, loras: dict, ex
         if "widget" in by_lora[node_id]:
             _apply_widget_lora(graph, by_lora[node_id], choice)
             continue
+        if "row" in by_lora[node_id]:
+            _apply_row_lora(graph, by_lora[node_id], choice)
+            continue
         inputs = graph[node_id]["inputs"]
         strength = _strength(choice["strength"])
         # The CLIP strength follows the model strength when they matched; turning a LoRA off zeroes both,
@@ -747,7 +811,8 @@ def run_details(graph, object_info):
     found = find_controls(graph, object_info)
     return {
         'models': [{key: model[key] for key in ('node', 'field', 'value')} for model in found['models']],
-        'loras': [{key: lora[key] for key in ('node', 'value', 'strength')} for lora in found['loras']],
+        'loras': [{'node': lora['node'], 'value': lora['value'], 'strength': lora['strength'] if lora.get('on', True) else 0}
+                  for lora in found['loras']],
         'samplers': found['samplers'], 'size': found['size'], 'video': found['video'],
         'captions': [{'node': caption['node'], 'values': caption['values']} for caption in found['captions']],
         'negative_prompt': found.get('negative_prompt', {}).get('default') if found.get('negative_prompt') else None,

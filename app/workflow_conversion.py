@@ -24,6 +24,33 @@ def _enum_options(definition):
     return None
 
 
+def normalize_object_info(object_info):
+    """Give inputs that take several types their widget's type, in place, as ComfyUI's frontend does.
+
+    A V3 MultiType input reads `["COMBO,STRING", {"widgetType": "COMBO", "options": [...]}]`: a dropdown that also takes
+    a text link. WAS Node Suite v3 declares every model and LoRA dropdown this way. The frontend draws
+    `widgetType ?? type`; with the type replaced here, the rest of the app sees an ordinary dropdown or number."""
+    def walk(section):
+        for definition in section.values() if isinstance(section, dict) else ():
+            if not (isinstance(definition, list) and len(definition) > 1 and isinstance(definition[1], dict)):
+                continue
+            extra = definition[1]
+            if isinstance(definition[0], str) and extra.get("widgetType") in (*WIDGET_TYPES, DYNAMIC_COMBO):
+                definition[0] = extra["widgetType"]
+            if definition[0] == DYNAMIC_COMBO:
+                for option in extra.get("options") or []:
+                    inputs = option.get("inputs") if isinstance(option, dict) else None
+                    for part in inputs.values() if isinstance(inputs, dict) else ():
+                        walk(part)
+
+    for node in object_info.values() if isinstance(object_info, dict) else ():
+        schema = node.get("input") if isinstance(node, dict) else None
+        if isinstance(schema, dict):
+            walk(schema.get("required"))
+            walk(schema.get("optional"))
+    return object_info
+
+
 def _resolve_choice(value, options):
     """Map a bare or cross-OS model path onto ComfyUI's matching option."""
     if value in options or not isinstance(value, str) or "." not in value:
@@ -40,6 +67,8 @@ def _resolve_choice(value, options):
 WIDGET_TYPES = ("STRING", "INT", "FLOAT", "BOOLEAN", "COMBO")
 DYNAMIC_COMBO = "COMFY_DYNAMICCOMBO_V3"
 AUTOGROW = "COMFY_AUTOGROW_V3"
+# Modes of the randomize/fixed widget ComfyUI's frontend adds after a value with `control_after_generate`.
+CONTROL_MODES = ("fixed", "increment", "decrement", "randomize", "increment-wrap")
 SUBGRAPH_INPUT, SUBGRAPH_OUTPUT = "-10", "-20"
 # Widgets added by a node's frontend script, absent from /object_info, in widgets_values order after the schema's.
 FRONTEND_WIDGETS = {
@@ -105,6 +134,10 @@ def _map_widgets(fields, values, widget_inputs=()):
             pos += 1
             if dtype == "INT" and options.get("control_after_generate", not nested and name in ("seed", "noise_seed")):
                 pos += 1
+            elif dtype != "INT" and options.get("control_after_generate") and pos < len(values) and values[pos] in CONTROL_MODES:
+                # Files saved before the node had this option hold no control value, so only a real mode is skipped.
+                # A dropdown's control is followed by a filter text (LoRA Manager's checkpoint loader).
+                pos += 1 if dtype == "FLOAT" else 2
             if dtype == DYNAMIC_COMBO:
                 chosen = next((o for o in options.get("options", []) if o.get("key") == mapped[key]), None)
                 if chosen is None:
@@ -385,7 +418,8 @@ def convert_ui(data, object_info):
                 continue  # filled with an uploaded file at job time; see image_inputs()
             if choices is not None:
                 value = inputs[field] = _resolve_choice(value, choices)
-                if value not in choices and (choices or not (kind.startswith("Ollama") and field == "model")):
+                # A switched-off row of a Power LoRA loader never loads its file, so a deleted one is fine.
+                if value not in choices and inputs.get(f"{field}_enabled") is not False and (choices or not (kind.startswith("Ollama") and field == "model")):
                     raise ConversionError(f"{kind}.{field}: saved value {value!r} is not available in ComfyUI")
             if dtype == "INT" and (isinstance(value, bool) or not isinstance(value, int)):
                 raise ConversionError(f"{kind}.{field}: expected integer, got {value!r}")

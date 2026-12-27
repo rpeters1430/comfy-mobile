@@ -318,9 +318,10 @@ class LoraManagerWidgetTests(unittest.TestCase):
             "4": {"class_type": "KSampler", "inputs": {"model": ["8", 0]}},
         }
 
-    def test_active_installed_entries_are_lora_pickers(self):
+    def test_installed_entries_are_lora_pickers(self):
         found = find_controls(self.graph(), INFO)
-        self.assertEqual([("8@0", LORAS[1], 0.6)], [(l["node"], l["value"], l["strength"]) for l in found["loras"]])
+        self.assertEqual([("8@0", "SDXL\\detail.safetensors", 0.6, True), ("8@1", "SDXL\\faces.safetensors", 0.5, False)],
+                         [(l["node"], l["value"], l["strength"], l.get("on", True)) for l in found["loras"]])
 
     def test_changes_rename_restrength_and_turn_off_entries(self):
         g = self.graph()
