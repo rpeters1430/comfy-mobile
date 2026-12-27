@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.settings_check import check as check_settings
-from app.workflow_conversion import convert_ui, ConversionError
+from app.workflow_conversion import convert_ui, ConversionError, normalize_object_info
 from app.workflow_validation import inspect_workflow
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -90,7 +90,7 @@ def main():
         return 0
     info_path = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "fixtures" / "object_info.local.json"
     dirs = [Path(d) for d in sys.argv[2:]] or [ROOT / "workflows"]
-    info = json.loads(info_path.read_text(encoding="utf-8"))
+    info = normalize_object_info(json.loads(info_path.read_text(encoding="utf-8")))
     passed = total = 0
     for directory in dirs:
         for path in sorted(directory.rglob("*.json")):

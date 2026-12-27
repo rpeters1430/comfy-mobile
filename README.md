@@ -36,6 +36,9 @@ If the phone still shows an older version, reload the tab and check that the upd
 
 ## Unreleased
 
+- **Model and LoRA pickers for WAS Node Suite v3:** its checkpoint, diffusion model and LoRA dropdowns use a newer ComfyUI input type the app didn't recognise, so none of them showed up. They now appear like any other. Each filled row of a Power LoRA Loader (WAS or rgthree) and each LoRA Manager entry, including ones switched off, is its own LoRA picker with on/off and strength.
+- LoRA Manager's checkpoint and UNet loaders (which save a randomize/fixed value) are read correctly.
+- When no image model picker can be offered, the phone names the node that loads the model, and "How the app reads this workflow" lists its inputs.
 - **Models first:** Models & settings starts with the image model and the LLM model, whichever nodes hold them: GGUF, LoRA Manager and other custom loaders, and Ollama or llama-swap connection nodes (previously buried under "Other" or "Advanced"). Custom loaders that output a plain model also take extra LoRAs. Custom samplers' steps and CFG move to the Sampler tab, and the long wallpaper list is folded into "Image size & wallpaper".
 - **Workflows adapt without app updates:** title a node `📱 Prompt`, `📱 Negative` or `📱 Hide` in ComfyUI to tell the phone where the typed prompt goes, which text is the negative prompt, or which node's settings to keep off the phone. Titled nodes always win; other `📱 …` titles still just pin a node's settings to the top.
 - **Image-to-prompt-to-image workflows** no longer ask for a prompt: a text box joined onto the photo caption (such as "Add to prompt (optional)") is recognised as an optional addition whatever it is called, and shows with the workflow's settings.

@@ -821,7 +821,7 @@ async function loadControls(wf, restored = null) {
   for (const m of controls.models) choices.models[m.node] = m.options.includes(saved.models?.[m.node]) ? saved.models[m.node] : m.value;
   for (const l of controls.loras) {
     const s = saved.loras?.[l.node];
-    choices.loras[l.node] = s && loraOk(s.name) ? s : { name: l.value, strength: l.strength, on: true };
+    choices.loras[l.node] = s && loraOk(s.name) ? s : { name: l.value, strength: l.strength, on: l.on !== false };
   }
   if (controls.can_add_lora) choices.extra = (saved.extra || []).filter(x => loraOk(x.name)).slice(0, MAX_EXTRA_LORAS);
   for (const smp of controls.samplers) {
@@ -876,6 +876,7 @@ async function loadControls(wf, restored = null) {
   }
   renderPromptLoraTriggers();
   $('controls-state').textContent = controls.models.length || MobileTools.splitSettings(controls.settings).image.length ? ''
+    : controls.model_source ? `The image model is loaded by “${controls.model_source.title}” (${controls.model_source.class}), which has no model dropdown this app can read.`
     : 'No image model picker was found in this workflow. Search below, or look under All settings.';
   $('controls-retry').classList.add('hide');
   $('auto-loras-row').classList.toggle('hide', !controls.can_add_lora);
@@ -1058,7 +1059,7 @@ function renderControls() {
     const box = el('div', { class: 'lora' + (choice.on ? '' : ' off') });
     const update = () => { saveControls(); renderSummary(); };
     const strength = () => { rememberStrength(choice.name, choice.strength); update(); };
-    select.onchange = () => { choice.name = select.value; choice.strength = defaultStrength(choice.name); update(); renderControls(); };
+    select.onchange = () => { choice.on = true; choice.name = select.value; choice.strength = defaultStrength(choice.name); update(); renderControls(); };
     toggle.onclick = () => {
       choice.on = !choice.on;
       toggle.textContent = choice.on ? 'On' : 'Off';
@@ -1066,7 +1067,7 @@ function renderControls() {
       update();
     };
     box.append(el('div', { class: 'row between' }, el('label', { style: 'margin:0' }, 'LoRA'), toggle), searchableModelSelect(select, 'LoRA'), warn,
-      el('div', { class: 'row' }, ...strengthRow(choice, strength)), loraHints(choice));
+      el('div', { class: 'row' }, ...strengthRow(choice, strength)), loraHints(choice) || '');
     rows.push(tagControl(box, 'models', ['lora', choice.name]));
   }
 
@@ -1696,7 +1697,7 @@ function controlsPayload(c) {
   for (const m of controls.models) if (c.models[m.node] !== m.value) models[m.node] = c.models[m.node];
   for (const l of controls.loras) {
     const x = c.loras[l.node], strength = x.on ? x.strength : 0;
-    if (x.name !== l.value || strength !== l.strength) loras[l.node] = { name: x.name, strength };
+    if (x.name !== l.value || strength !== (l.on === false ? 0 : l.strength)) loras[l.node] = { name: x.name, strength };
   }
   const sampling = {};
   for (const smp of controls.samplers) {

@@ -3,6 +3,8 @@ import json
 import unittest
 from pathlib import Path
 
+from app.workflow_conversion import normalize_object_info
+
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT = ROOT / 'fixtures' / 'object_info.bundled.json'
 
@@ -26,7 +28,7 @@ class BundledWorkflowTests(unittest.TestCase):
     @unittest.skipUnless(SNAPSHOT.is_file(), 'no fixtures/object_info.bundled.json; see tools/check_workflows.py --trim')
     def test_workflows_convert_against_snapshot(self):
         '''Every bundled workflow converts and validates against the committed, trimmed PC snapshot.'''
-        info = json.loads(SNAPSHOT.read_text(encoding='utf-8'))
+        info = normalize_object_info(json.loads(SNAPSHOT.read_text(encoding='utf-8')))
         for path in sorted((ROOT / 'workflows').glob('*.json')):
             with self.subTest(workflow=path.name):
                 ok, reason = check_workflows.check(path, info)

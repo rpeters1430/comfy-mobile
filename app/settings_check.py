@@ -47,13 +47,32 @@ def _linked(graph, value):
     return value[0] if isinstance(value, list) and len(value) == 2 and value[0] in graph else None
 
 
-def widget_loras(inputs):
-    """(index, entry) for each active entry of a LoRA Manager `loras` list widget."""
+def widget_loras(inputs, active_only=True):
+    """(index, entry) for each (active) entry of a LoRA Manager `loras` list widget."""
     value = inputs.get('loras')
     entries = value.get('__value__') if isinstance(value, dict) else value
     return [(i, e) for i, e in enumerate(entries if isinstance(entries, list) else [])
-            if isinstance(e, dict) and e.get('active', True) and isinstance(e.get('name'), str)
+            if isinstance(e, dict) and (e.get('active', True) or not active_only) and isinstance(e.get('name'), str)
             and isinstance(e.get('strength'), (int, float)) and not isinstance(e.get('strength'), bool)]
+
+
+def row_loras(inputs):
+    """{field, name, strength, on} for each filled row of a Power LoRA loader: rgthree's `lora_N` objects, or WAS's
+    `lora_N` + `lora_N_enabled` + `lora_N_weight` widgets. Rows with a linked strength or switch are left out."""
+    found = []
+    for field, value in inputs.items():
+        if not re.fullmatch(r'lora_\d+', field):
+            continue
+        if isinstance(value, dict):
+            name, strength, on = value.get('lora'), value.get('strength'), value.get('on')
+        elif f'{field}_enabled' in inputs and f'{field}_weight' in inputs:
+            name, strength, on = value, inputs[f'{field}_weight'], inputs[f'{field}_enabled']
+        else:
+            continue
+        if (isinstance(name, str) and name not in ('', 'None') and isinstance(on, bool)
+                and isinstance(strength, (int, float)) and not isinstance(strength, bool)):
+            found.append({'field': field, 'name': name, 'strength': float(strength), 'on': on})
+    return found
 
 
 def manager_loras(graph, node_id, seen=None):
@@ -85,6 +104,7 @@ def _chain(graph, node_id):
                 return inputs[field], loras
         if isinstance(inputs.get('lora_name'), str) and inputs.get('strength_model', 1) != 0:
             loras.append((inputs['lora_name'], inputs.get('strength_model', 1)))
+        loras += [(r['name'], r['strength']) for r in row_loras(inputs) if r['on'] and r['strength']]
         loras += manager_loras(graph, link[0])
         link = inputs.get('model')
     return None, loras
