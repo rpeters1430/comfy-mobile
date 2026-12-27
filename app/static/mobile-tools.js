@@ -212,6 +212,7 @@
     }
     if (field.type === 'bool') return typeof value === 'boolean';
     if (field.type === 'combo') return field.options.includes(value);
+    if (field.format === 'model') return typeof value === 'string' && /^(?!.*(\.\.|\/\/))\w[\w.:/@+() -]{0,199}$/.test(value);
     return typeof value === 'string' && value.length <= 10000 && !value.includes('{{prompt}}');
   }
   function restoreSettings(groups, saved) {
@@ -292,6 +293,28 @@
         Object.entries(preset.sampling[smp.node]).every(([field, value]) => sampling?.[smp.node]?.[field] === value));
     }) || '';
   }
+  // Splits the settings groups by what the server says each field is for: model pickers and sampler values go to their
+  // own sections, and only what is left stays in "Other". Pinned nodes stay whole, except their model pickers.
+  function splitSettings(groups) {
+    const out = { image: [], llm: [], lora: [], sampling: [], rest: [] };
+    for (const group of groups || []) {
+      const take = roles => group.fields.filter(f => roles.includes(f.role));
+      for (const field of take(['image_model'])) out.image.push({ group, field });
+      for (const field of take(['llm_model'])) out.llm.push({ group, field });
+      const moved = ['image_model', 'llm_model'];
+      if (!group.pinned) {
+        for (const role of ['lora', 'sampling']) {
+          const fields = take([role]);
+          if (fields.length) out[role].push({ ...group, part: role, fields });
+          moved.push(role);
+        }
+      }
+      const fields = group.fields.filter(f => !moved.includes(f.role));
+      // Labels depend on how many fields the node has, so a node left whole keeps its own object.
+      if (fields.length) out.rest.push(fields.length === group.fields.length ? group : { ...group, fields });
+    }
+    return out;
+  }
   function matchesControlQuery(text, query) {
     const q = String(query || '').trim().toLowerCase();
     if (!q) return true;
@@ -300,7 +323,7 @@
   }
   const api = { nasJob, mergeHistory, captionText, withVisionFixes, visionBaseSampler, presetJob, preferredWorkflows, photoDetails, modelGroups, choicesFromJob,
     hasWildcards, expandPrompt, sseEvents, galleryMatches, fieldLabel, isStandaloneSwitch, settingLabel, settingFits, restoreSettings, settingsPayload,
-    controlKeys, controlChanges, qualitySampling, qualityLevel, matchesControlQuery };
+    controlKeys, controlChanges, qualitySampling, qualityLevel, matchesControlQuery, splitSettings };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MobileTools = api;
 })(globalThis);

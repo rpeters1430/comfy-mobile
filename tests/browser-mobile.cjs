@@ -140,9 +140,37 @@ const output = {status:'success',completed:true,errors:[],outputs:[{node:'9',kin
   await page.locator('#controls-search').fill('');
   assert.equal(await page.locator('[data-node="20"]').evaluate(e => e.open), true);
   console.log('PASS settings search and Enter key');
+  // Custom loader, LLM connection and custom sampler nodes: the pickers come first and leave the Other list.
+  await page.evaluate(() => {
+    window.savedControls0 = controls; window.savedChoices0 = choices;
+    controls = {...controls, models: [], samplers: [], settings: [
+      {node:'30',title:'VLM Connection',class:'LlamaSwapConnection',advanced:true,fields:[{name:'model',type:'combo',role:'llm_model',value:'joycaption',options:['joycaption','qwen3-vl']}]},
+      {node:'31',title:'Wrapper loader',class:'WrapperLoader',fields:[{name:'model',type:'combo',role:'image_model',value:'x/a.safetensors',options:['x/a.safetensors','x/b.safetensors']},{name:'precision',type:'combo',value:'fp16',options:['fp16','bf16']}]},
+      {node:'32',title:'Pack sampler',class:'PackSampler',fields:[{name:'steps',type:'int',role:'sampling',value:20,min:1,max:100}]}]};
+    choices = {...choices, models: {}, sampling: {}, settings: MobileTools.restoreSettings(controls.settings, {})};
+    controlsFilter = 'essential'; renderControls();
+  });
+  await page.getByLabel('LLM model · VLM Connection',{exact:true}).selectOption('qwen3-vl');
+  await page.getByLabel('Image model · Wrapper loader',{exact:true}).selectOption('x/b.safetensors');
+  assert.deepEqual(await page.evaluate(()=>controlsPayload(choices).settings),{'30':{model:'qwen3-vl'},'31':{model:'x/b.safetensors'}});
+  assert.match(await page.locator('#controls-summary').textContent(), /^b · LLM qwen3-vl/);
+  assert.equal(await page.getByRole('button',{name:'Other (1)'}).count(),1);
+  assert.equal(await page.locator('.size-box').evaluate(e=>e.open),false);
+  if (process.env.SHOT) await page.locator('#controls-box').screenshot({path:process.env.SHOT});
+  await page.getByRole('button',{name:'Sampler',exact:true}).click();
+  assert.equal(await page.getByLabel('Steps',{exact:true}).isVisible(),true);
+  await page.getByRole('button',{name:'Caption & LLM'}).click();
+  assert.equal(await page.getByLabel('LLM model · VLM Connection',{exact:true}).isVisible(),true);
+  await page.locator('#controls-search').fill('LLM');
+  assert.equal(await page.getByLabel('LLM model · VLM Connection',{exact:true}).isVisible(),true);
+  assert.equal(await page.getByLabel('Image model · Wrapper loader',{exact:true}).isVisible(),false);
+  await page.locator('#controls-search').fill('');
+  await page.evaluate(() => { controls = savedControls0; choices = savedChoices0; controlsFilter = 'essential'; saveControls(); renderControls(); });
+  console.log('PASS model pickers on custom nodes');
   controls.settings = [];
   await page.evaluate(() => { controls.settings = []; renderControls(); });
   // A workflow that sets its own render size still offers phone wallpapers, fitted after rendering.
+  await page.locator('#controls .size-box > summary').click();
   await page.getByRole('button',{name:'Galaxy S+ / Ultra (1440×3120)'}).click();
   assert.deepEqual(await page.evaluate(()=>controlsPayload(choices).fit),{width:1440,height:3120});
   await page.getByRole('button',{name:'Any Pixel (20:9)'}).click();

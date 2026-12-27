@@ -7,8 +7,10 @@ import math
 import re
 
 try:
+    from app import field_roles
     from app.workflow_markers import MARK, role as marker_role
 except ImportError:  # flat imports inside the Docker image
+    import field_roles
     from workflow_markers import MARK, role as marker_role
 
 # Seeds follow the phone's seed box; file names, folders and addresses stay as the workflow author set them.
@@ -24,6 +26,8 @@ ADVANCED_CLASSES = {"SAMLoader", "UltralyticsDetectorProvider", "VAEDecodeTiled"
 PIN = MARK
 MAX_TEXT = 10000
 MAX_OPTIONS = 2000
+# A model name on an LLM server ("qwen3-vl:8b", "hf.co/org/model:Q8_0"): never an address or a path outside it.
+SERVER_MODEL = re.compile(r"(?!.*(\.\.|//))[\w][\w.:/@+() -]{0,199}")
 
 
 class SettingsError(ValueError):
@@ -52,10 +56,15 @@ def _number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def _field(class_type, name, value, definition):
+def _field(class_type, name, value, definition, role=None):
     kind, extra = _kind(definition)
     if kind is None or isinstance(value, (list, dict)):
         return None
+    if role == "llm_model" and (kind == "text" or not extra.get("options")):
+        # Ollama-type nodes fill their model list in the browser, so the schema has none to pick from.
+        if not isinstance(value, str) or (value and not SERVER_MODEL.fullmatch(value)):
+            return None
+        return {"name": name, "type": "text", "value": value, "format": "model"}
     out = {"name": name, "type": kind, "value": value}
     if isinstance(extra.get("tooltip"), str):
         out["tip"] = extra["tooltip"][:300]
@@ -88,9 +97,10 @@ def _order(node_id):
     return [int(p) if p.isdigit() else 0 for p in node_id.split(":")]
 
 
-def find(graph: dict, object_info: dict, owned: set) -> list:
-    """Groups of {node, class, title, pinned, fields} for every node with settings the phone may change."""
-    groups = []
+def find(graph: dict, object_info: dict, owned: set, loras=(), idle=()) -> list:
+    """Groups of {node, class, title, pinned, fields} for every node with settings the phone may change. A field that
+    picks a model or tunes a sampler carries a `role` (field_roles), unless its node is `idle` and never runs."""
+    groups, files, loras = [], field_roles.image_files(object_info), set(loras)
     for node_id, node in graph.items():
         class_type = node.get("class_type")
         if class_type in SKIP_CLASSES or node_id.startswith("mobile_"):
@@ -99,11 +109,17 @@ def find(graph: dict, object_info: dict, owned: set) -> list:
             continue
         fields, schema_advanced = [], []
         for name, value in node.get("inputs", {}).items():
-            if (node_id, name) in owned or (node_id, "*") in owned or SKIP_FIELD.search(name):
+            if (node_id, name) in owned or (node_id, "*") in owned:
                 continue
             definition = _definition(object_info, class_type, name)
-            found = _field(class_type, name, value, definition) if definition else None
+            role = field_roles.role(graph, object_info, node_id, name, files, loras) if definition else None
+            # Some loaders call their model dropdown "model_path"; its choices are still ComfyUI's own list.
+            if SKIP_FIELD.search(name) and not (role in ("image_model", "llm_model") and _kind(definition)[1].get("options")):
+                continue
+            found = _field(class_type, name, value, definition, role) if definition else None
             if found:
+                if role and node_id not in idle:
+                    found["role"] = role
                 fields.append(found)
                 schema_advanced.append(isinstance(definition, list) and len(definition) > 1
                                        and isinstance(definition[1], dict) and definition[1].get("advanced") is True)
@@ -162,4 +178,6 @@ def _check(field, value, node_id):
         raise SettingsError(f"{where} must be text of at most {MAX_TEXT} characters")
     if "{{prompt}}" in value:
         raise SettingsError(f"{where} cannot contain the prompt placeholder")
+    if field.get("format") == "model" and not SERVER_MODEL.fullmatch(value):
+        raise SettingsError(f"{where} must be a model name")
     return value

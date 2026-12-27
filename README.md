@@ -36,6 +36,7 @@ If the phone still shows an older version, reload the tab and check that the upd
 
 ## Unreleased
 
+- **Models first:** Models & settings starts with the image model and the LLM model, whichever nodes hold them: GGUF, LoRA Manager and other custom loaders, and Ollama or llama-swap connection nodes (previously buried under "Other" or "Advanced"). Custom loaders that output a plain model also take extra LoRAs. Custom samplers' steps and CFG move to the Sampler tab, and the long wallpaper list is folded into "Image size & wallpaper".
 - **Workflows adapt without app updates:** title a node `📱 Prompt`, `📱 Negative` or `📱 Hide` in ComfyUI to tell the phone where the typed prompt goes, which text is the negative prompt, or which node's settings to keep off the phone. Titled nodes always win; other `📱 …` titles still just pin a node's settings to the top.
 - **Image-to-prompt-to-image workflows** no longer ask for a prompt: a text box joined onto the photo caption (such as "Add to prompt (optional)") is recognised as an optional addition whatever it is called, and shows with the workflow's settings.
 - **How the app reads this workflow:** a panel under Models & settings lists what the app took as the prompt, photos, caption, negative prompt and controls, and says which `📱` title changes it. Workflows that can't run say what to fix in ComfyUI.
