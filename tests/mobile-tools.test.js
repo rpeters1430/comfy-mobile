@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mergeHistory, nasJob, captionText, presetJob, modelGroups } = require('../app/static/mobile-tools.js');
+const { mergeHistory, nasJob, captionText, presetJob, modelGroups, loraTarget } = require('../app/static/mobile-tools.js');
 
 test('NAS history restores rerun parameters while preserving device display state', () => {
  const remote = nasJob({id:'a', workflow:'Edit', prompt:'short', created:10, status:'success',
@@ -168,4 +168,14 @@ test('matchesControlQuery matches multi-word setting queries case-insensitively'
  assert.equal(matchesControlQuery(haystack, 'llm model'), true);
  assert.equal(matchesControlQuery(haystack, 'caption sfw'), true);
  assert.equal(matchesControlQuery(haystack, 'denoise'), false);
+});
+
+test('an added LoRA goes to the loader whose noise level it names', () => {
+  const targets = [{ node: '1', value: 'wan2.2_i2v_high_noise_14B.safetensors' }, { node: '2', value: 'Remix_low_lighting.safetensors' }];
+  const pick = (name, current) => loraTarget(name, targets, current);
+  assert.equal(pick('move_LOW_fp16.safetensors'), '2');
+  assert.equal(pick('move_high_noise.safetensors', '2'), '1');
+  assert.equal(pick('slow_flow.safetensors', '2'), '2');
+  assert.equal(pick('style.safetensors'), '1');
+  assert.equal(loraTarget("x", []), undefined);
 });

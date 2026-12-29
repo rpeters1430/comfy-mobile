@@ -57,17 +57,70 @@ def _consumers(graph, node_id, slot=0):
             if value == [node_id, slot]]
 
 
-def _lora_anchor(graph, models):
-    """Where extra LoRAs go: after the single model loader and any LoRAs already chained to it."""
-    if len(models) != 1 or not _consumers(graph, models[0]["node"]):
-        return None
-    current = models[0]["node"]
+def _lora_anchor(graph, node_id, slot=0):
+    """The (node, slot) extra LoRAs follow: a model loader's output, past any LoRAs already chained to it."""
     while True:
-        loras = [nid for nid, field in _consumers(graph, current)
+        loras = [nid for nid, field in _consumers(graph, node_id, slot)
                  if field == "model" and graph[nid]["class_type"] in LORA_LOADERS]
         if len(loras) != 1:
-            return current
-        current = loras[0]
+            return node_id, slot
+        node_id, slot = loras[0], 0
+
+
+def _lora_targets(graph, object_info, models, idle):
+    """{node, title, slot, value} of each model loader extra LoRAs can be added to. A loader without a model dropdown
+    the app can read counts too: adding a LoRA only needs its MODEL output."""
+    sources = [(m["node"], 0, m["value"]) for m in models]
+    if not sources and (source := _model_source(graph, object_info)):
+        outputs = object_info.get(source["class"], {}).get("output") or []
+        sources = [(source["node"], outputs.index("MODEL"), "")] if "MODEL" in outputs else []
+    return [{"node": node_id, "slot": slot, "value": value,
+             "title": (graph[node_id].get("_meta") or {}).get("title") or graph[node_id]["class_type"]}
+            for node_id, slot, value in sources if node_id not in idle and _consumers(graph, node_id, slot)]
+
+
+def _bypassed(graph, node_id):
+    return bool((graph[node_id].get("_meta") or {}).get("bypassed"))
+
+
+def _switch_on(graph, node_id):
+    """Un-bypass a LoRA loader. Its own rows start off, so only what the phone picked is applied."""
+    graph[node_id]["_meta"].pop("bypassed")
+    inputs = graph[node_id]["inputs"]
+    for row in row_loras(inputs):
+        if isinstance(inputs[row["field"]], dict):
+            inputs[row["field"]] = {**inputs[row["field"]], "on": False}
+        else:
+            inputs[f"{row['field']}_enabled"] = False
+    for _, entry in widget_loras(inputs):
+        entry["active"] = False
+
+
+def _lora_notes(graph, object_info, found):
+    """{title, text} for each LoRA node the phone can't (fully) show pickers for, and why."""
+    shown = {re.split("[#@]", x["node"])[0] for x in found["loras"]}
+    shown |= {g["node"] for g in found["settings"] for f in g["fields"] if f.get("role") == "lora"}
+    stems, notes = {_stem(o) for o in found["lora_options"]}, []
+    for node_id, node in graph.items():
+        outputs = (object_info.get(node["class_type"]) or {}).get("output") or []
+        # "Checkpoint Loader (LoraManager)" is not a LoRA node.
+        if "lora" not in node["class_type"].replace("LoraManager", "").lower() or not {"MODEL", "LORA_STACK"} & set(outputs):
+            continue
+        inputs = node["inputs"]
+        names = [r["name"] for r in row_loras(inputs)] + [e["name"] for _, e in widget_loras(inputs, active_only=False)]
+        missing = [n for n in names if _stem(n) not in stems]
+        if missing:
+            text = "lists LoRAs ComfyUI can't find: " + ", ".join(_stem(n) for n in missing[:5])
+        elif node_id in shown:
+            continue
+        elif names:
+            text = "lists LoRAs whose file name exists more than once, so the app can't tell which one is meant"
+        elif any(isinstance(v, list) and f not in ("model", "clip") for f, v in inputs.items()):
+            text = "gets its LoRAs from another node"
+        else:
+            text = "has no LoRAs in it yet"
+        notes.append({"title": (node.get("_meta") or {}).get("title") or node["class_type"], "text": text})
+    return notes
 
 
 def _stem(name):
@@ -555,6 +608,7 @@ def _model_source(graph, object_info):
 
 def find_controls(graph: dict, object_info: dict) -> dict:
     models, loras, files = [], [], field_roles.image_files(object_info)
+    lora_options = _options(object_info, "LoraLoaderModelOnly", "lora_name") or _options(object_info, "LoraLoader", "lora_name")
     for node_id, node in graph.items():
         field = field_roles.loader_field(object_info, node, files)
         if field:
@@ -564,15 +618,23 @@ def find_controls(graph: dict, object_info: dict) -> dict:
             if title:  # tells two loaders apart (Wan's high and low noise models)
                 models[-1]["title"] = title
         elif node["class_type"] in LORA_LOADERS and isinstance(node["inputs"].get("lora_name"), str):
-            loras.append({"node": node_id, "value": node["inputs"]["lora_name"],
+            loras.append({"node": node_id, "value": _resolve_choice(node["inputs"]["lora_name"], lora_options),
                           "strength": node["inputs"].get("strength_model", 1.0)})
     latents = _latents(graph)
     size, from_photo = _base_size(graph, latents[0]) if latents else (None, False)
-    lora_options = _options(object_info, "LoraLoaderModelOnly", "lora_name") or _options(object_info, "LoraLoader", "lora_name")
     loras += _syntax_loras(graph, lora_options) + _widget_loras(graph, lora_options) + _row_loras(graph, lora_options)
+    for lora in loras:
+        node_id = re.split("[#@]", lora["node"])[0]
+        title = (graph[node_id].get("_meta") or {}).get("title")
+        if title:
+            lora["title"] = title
+        if _bypassed(graph, node_id):
+            lora.update(on=False, bypassed=True)
+    idle = active_nodes(graph, object_info, switches=False) - active_nodes(graph, object_info)
+    targets = _lora_targets(graph, object_info, models, idle)
     saves = bool(_saves(graph))
     found = {"models": models, "loras": loras, "lora_options": lora_options,
-            "can_add_lora": _lora_anchor(graph, models) is not None,
+            "can_add_lora": len(targets) == 1, "lora_targets": targets,
             "samplers": _samplers(graph), "size": size, "size_from_photo": from_photo, "captions": _captions(graph, object_info),
             "can_fit": saves and "ImageScale" in object_info,
             "can_crop": saves and all(node in object_info for node in CROP_NODES),
@@ -581,8 +643,8 @@ def find_controls(graph: dict, object_info: dict) -> dict:
             "sampler_options": _options(object_info, "KSampler", "sampler_name"),
             "scheduler_options": _options(object_info, "KSampler", "scheduler"), "negative_prompt": _negative_prompt(graph)}
     # Everything else the workflow lets you set, so new nodes added on the PC show up on the phone too.
-    idle = active_nodes(graph, object_info, switches=False) - active_nodes(graph, object_info)
     found["settings"] = node_settings.find(graph, object_info, _owned(found, graph), lora_options, idle)
+    found["lora_notes"] = _lora_notes(graph, object_info, found)
     if not models and not any(f.get("role") == "image_model" for g in found["settings"] for f in g["fields"]):
         found["model_source"] = _model_source(graph, object_info)
     # Same family rules as the settings check, so the phone's grouping and its warnings agree.
@@ -762,6 +824,9 @@ def apply_controls(graph: dict, object_info: dict, models: dict, loras: dict, ex
         if name not in control["options"]:
             raise ControlError(f"Model not found in ComfyUI: {name}")
         graph[node_id]["inputs"][control["field"]] = name
+    for node_id in {re.split("[#@]", k)[0] for k, choice in loras.items() if k in by_lora and _strength(choice["strength"])}:
+        if _bypassed(graph, node_id):
+            _switch_on(graph, node_id)
     syntax = {}
     for node_id, choice in loras.items():
         if node_id not in by_lora:
@@ -790,20 +855,28 @@ def apply_controls(graph: dict, object_info: dict, models: dict, loras: dict, ex
         return
     if len(extra_loras) > MAX_EXTRA_LORAS:
         raise ControlError(f"At most {MAX_EXTRA_LORAS} extra LoRAs")
-    anchor = _lora_anchor(graph, found["models"])
-    if anchor is None:
-        raise ControlError("This workflow has no single model loader to add LoRAs to")
-    downstream = _consumers(graph, anchor)
-    previous = anchor
+    targets = {t["node"]: t for t in found["lora_targets"]}
+    if not targets:
+        raise ControlError("This workflow has no model loader to add LoRAs to")
+    ends, downstream = {}, {}
     for i, choice in enumerate(extra_loras, 1):
         if choice["name"] not in lora_options:
             raise ControlError(f"LoRA not found in ComfyUI: {choice['name']}")
+        target = choice.get("target") or (next(iter(targets)) if len(targets) == 1 else None)
+        if target is None:
+            raise ControlError("This workflow has several model loaders; choose which one each added LoRA is for")
+        if target not in targets:
+            raise ControlError(f"Node {target} is not a model loader LoRAs can be added to")
+        if target not in ends:
+            ends[target] = _lora_anchor(graph, target, targets[target]["slot"])
+            downstream[target] = _consumers(graph, *ends[target])
         node_id = f"mobile_lora_{i}"
         graph[node_id] = {"class_type": "LoraLoaderModelOnly",
-                          "inputs": {"model": [previous, 0], "lora_name": choice["name"], "strength_model": _strength(choice["strength"])}}
-        previous = node_id
-    for node_id, field in downstream:
-        graph[node_id]["inputs"][field] = [previous, 0]
+                          "inputs": {"model": list(ends[target]), "lora_name": choice["name"], "strength_model": _strength(choice["strength"])}}
+        ends[target] = (node_id, 0)
+    for target, consumers in downstream.items():
+        for node_id, field in consumers:
+            graph[node_id]["inputs"][field] = list(ends[target])
 
 
 def run_details(graph, object_info):

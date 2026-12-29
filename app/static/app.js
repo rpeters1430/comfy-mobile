@@ -568,18 +568,32 @@ function baseFamily() {
   return fams.size === 1 ? [...fams][0] : '';
 }
 
+// Where "+ Add LoRA" can put a LoRA: each model loader (two in Wan workflows).
+function loraTargets() { return controls?.lora_targets || (controls?.can_add_lora ? [{ node: '', title: '' }] : []); }
+// With several loaders, a LoRA follows the family of the model it is added to.
+function targetFamily(node, base) {
+  return loraTargets().length > 1 ? familyOf(choices.models[node] || '') : base;
+}
+// LoRA pickers leave out files made for another model family until this is turned on.
+let showAllLoras = false;
+function hiddenLoras(families) {
+  return controls.lora_options.filter(name => familyOf(name) && !families.some(f => !f || f === familyOf(name))).length;
+}
+
 function modelSelect(options, value, base, label, only = false) {
   const select = el('select', { 'aria-label': label });
   select.append(...MobileTools.modelGroups(options, controls.families || {}, base, value, only)
     .map(g => el('optgroup', { label: g.label }, g.items.map(i => new Option(i.text, i.value)))));
-  select.value = value;
+  // An empty loader ("None") or a file that is gone: say so instead of showing a blank box.
+  if (!options.includes(value)) select.prepend(new Option(!value || value === 'None' ? 'Choose a file…' : `${fileLabel(value)} (not found)`, value || ''));
+  select.value = value || '';
   return select;
 }
 
 function searchableModelSelect(select, label) {
   const search = el('input', { type: 'search', placeholder: `Filter ${label}…`, 'aria-label': `Filter ${label}`, autocomplete: 'off' });
   const status = el('small', { class: 'status', role: 'status' });
-  const hint = label.includes('LoRA') ? el('small', { class: 'status' }, 'Shows compatible and unknown families; the current choice is kept.') : null;
+  const hint = label.includes('LoRA') ? el('small', { class: 'status' }, showAllLoras ? 'Shows every installed LoRA.' : 'Shows compatible and unknown families; the current choice is kept.') : null;
   search.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); } };
   search.oninput = () => {
     const query = search.value.trim().toLowerCase();
@@ -823,7 +837,8 @@ async function loadControls(wf, restored = null) {
     const s = saved.loras?.[l.node];
     choices.loras[l.node] = s && loraOk(s.name) ? s : { name: l.value, strength: l.strength, on: l.on !== false };
   }
-  if (controls.can_add_lora) choices.extra = (saved.extra || []).filter(x => loraOk(x.name)).slice(0, MAX_EXTRA_LORAS);
+  if (loraTargets().length) choices.extra = (saved.extra || []).filter(x => loraOk(x.name)).slice(0, MAX_EXTRA_LORAS)
+    .map(x => ({ ...x, target: loraTargets().some(t => t.node === x.target) ? x.target : MobileTools.loraTarget(x.name, loraTargets()) }));
   for (const smp of controls.samplers) {
     const values = { ...smp.values };
     for (const [field, value] of Object.entries(saved.sampling?.[smp.node] || {}))
@@ -880,7 +895,7 @@ async function loadControls(wf, restored = null) {
     : 'No image model picker was found in this workflow. Search below, or look under All settings.';
   $('controls-retry').classList.add('hide');
   $('auto-loras-row').classList.toggle('hide', !controls.can_add_lora);
-  if (controls.loras.length || controls.can_add_lora) loadLoraInfo(wf);
+  if (controls.loras.length || loraTargets().length) loadLoraInfo(wf);
   } catch (e) {
     console.error('Failed to initialize workflow settings', e);
     settingsLoadError(e.message || 'Invalid saved control settings.', wf);
@@ -935,13 +950,14 @@ function tagControl(node, section, searchTerms) {
 
 function renderControlsTabs(has) {
   const tabs = [['essential', 'Essentials'], ['all', 'All settings']];
-  if (has.models) tabs.push(['models', 'Models & LoRAs']);
+  if (has.models) tabs.push(['models', 'Models']);
+  if (has.loras) tabs.push(['loras', 'LoRAs']);
   if (has.caption) tabs.push(['caption', 'Caption & LLM']);
   if (has.size) tabs.push(['size', has.video ? 'Size & Video' : 'Size']);
   if (has.sampling) tabs.push(['sampling', 'Sampler']);
   if (has.settings) tabs.push(['settings', has.settingsCount ? `Other (${has.settingsCount})` : 'Other']);
   if (controlsFilter === 'essential' && !Array.from($('controls').children).some(child =>
-    ['models', 'caption', 'size'].some(id => inSection(child, id)) || child.dataset.essential === 'true')) controlsFilter = 'all';
+    ['models', 'loras', 'caption', 'size'].some(id => inSection(child, id)) || child.dataset.essential === 'true')) controlsFilter = 'all';
   if (!tabs.some(([id]) => id === controlsFilter)) controlsFilter = 'all';
   const showTabs = tabs.length > 2;
   $('controls-tabs').classList.toggle('hide', !showTabs);
@@ -969,7 +985,7 @@ function applyControlsFilter() {
   for (const child of $('controls').children) {
     const sec = child.dataset.section;
     if (!sec) continue; // Reset button stays visible when not searching, or hide when searching
-    const essential = ['models', 'caption', 'size'].some(id => inSection(child, id)) || child.dataset.essential === 'true';
+    const essential = ['models', 'loras', 'caption', 'size'].some(id => inSection(child, id)) || child.dataset.essential === 'true';
     const tabMatch = searching || controlsFilter === 'all' || (controlsFilter === 'essential' ? essential : inSection(child, controlsFilter));
     const queryMatch = !searching || MobileTools.matchesControlQuery(child.dataset.search || child.textContent, q);
     const show = tabMatch && queryMatch;
@@ -1051,9 +1067,19 @@ function renderControls() {
   for (const cap of controls.captions) if (cap.options.model) rows.push(captionModelRow(cap, save));
   for (const { group, field } of split.llm) rows.push(modelSettingRow('LLM model', group, field, save));
 
+  const targets = loraTargets();
+  const loraRows = controls.loras.length + split.lora.length + (controls.lora_notes?.length || 0);
+  const hidden = hiddenLoras(targets.length > 1 ? [base, ...targets.map(t => targetFamily(t.node, base))].filter((f, i) => i || f) : [base]);
+  if (hidden && (controls.loras.length || targets.length)) {
+    const all = el('input', { type: 'checkbox' });
+    all.checked = showAllLoras;
+    all.onchange = () => { showAllLoras = all.checked; renderControls(); };
+    rows.push(tagControl(el('label', { class: 'switch' }, all, ` Show all LoRAs (${hidden} made for other models)`), 'loras', ['lora']));
+  }
   for (const l of controls.loras) {
     const choice = choices.loras[l.node];
-    const select = modelSelect(controls.lora_options, choice.name, base, 'LoRA', true);
+    const loraLabel = l.title ? `LoRA · ${l.title}` : 'LoRA';
+    const select = modelSelect(controls.lora_options, choice.name, base, loraLabel, !showAllLoras);
     const warn = loraFamilyNote(choice.name, base);
     const toggle = el('button', { class: 'ghost', type: 'button' }, choice.on ? 'On' : 'Off');
     const box = el('div', { class: 'lora' + (choice.on ? '' : ' off') });
@@ -1061,44 +1087,63 @@ function renderControls() {
     const strength = () => { rememberStrength(choice.name, choice.strength); update(); };
     select.onchange = () => { choice.on = true; choice.name = select.value; choice.strength = defaultStrength(choice.name); update(); renderControls(); };
     toggle.onclick = () => {
+      if (!choice.on && !controls.lora_options.includes(choice.name)) return showToast('Choose a LoRA for this loader first');
+      if (!choice.on && !choice.strength) { choice.on = true; choice.strength = defaultStrength(choice.name); update(); return renderControls(); }
       choice.on = !choice.on;
       toggle.textContent = choice.on ? 'On' : 'Off';
       box.classList.toggle('off', !choice.on);
       update();
     };
-    box.append(el('div', { class: 'row between' }, el('label', { style: 'margin:0' }, 'LoRA'), toggle), searchableModelSelect(select, 'LoRA'), warn,
+    box.append(el('div', { class: 'row between' }, el('label', { style: 'margin:0' }, loraLabel), toggle), searchableModelSelect(select, loraLabel),
+      l.bypassed && !choice.on ? el('small', { class: 'status', style: 'display:block' }, 'Bypassed in ComfyUI. Choose a LoRA or tap Off to use it.') : '', warn,
       el('div', { class: 'row' }, ...strengthRow(choice, strength)), loraHints(choice) || '');
-    rows.push(tagControl(box, 'models', ['lora', choice.name]));
+    rows.push(tagControl(box, 'loras', ['lora', choice.name]));
   }
 
-  if (controls.can_add_lora) {
+  if (targets.length) {
     choices.extra.forEach((choice, i) => {
-      const select = modelSelect(controls.lora_options, choice.name, base, `Extra LoRA ${i + 1}`, true);
-      const warn = loraFamilyNote(choice.name, base);
+      const family = targetFamily(choice.target, base);
+      const select = modelSelect(controls.lora_options, choice.name, family, `Extra LoRA ${i + 1}`, !showAllLoras);
+      const warn = loraFamilyNote(choice.name, family);
+      const target = targets.length > 1 ? el('select', { 'aria-label': `Model for extra LoRA ${i + 1}` },
+        targets.map(t => new Option(`For ${t.title}${t.value ? ` (${fileLabel(choices.models[t.node] || t.value)})` : ''}`, t.node))) : null;
+      if (target) {
+        target.value = choice.target;
+        target.onchange = () => { choice.target = target.value; saveControls(); renderControls(); };
+      }
       const remove = el('button', { class: 'ghost', type: 'button', 'aria-label': 'Remove LoRA' }, '✕');
       const update = () => { saveControls(); renderSummary(); };
       const strength = () => { rememberStrength(choice.name, choice.strength); update(); };
-      select.onchange = () => { choice.name = select.value; choice.strength = defaultStrength(choice.name); update(); renderControls(); };
+      select.onchange = () => {
+        choice.name = select.value; choice.strength = defaultStrength(choice.name);
+        choice.target = MobileTools.loraTarget(choice.name, targets, choice.target);
+        update(); renderControls();
+      };
       remove.onclick = () => { choices.extra.splice(i, 1); update(); renderControls(); };
       rows.push(tagControl(el('div', { class: 'lora' },
         el('div', { class: 'row between' }, el('label', { style: 'margin:0' }, `Extra LoRA ${i + 1}`), remove),
-        searchableModelSelect(select, `Extra LoRA ${i + 1}`), warn, el('div', { class: 'row' }, ...strengthRow(choice, strength)), loraHints(choice)), 'models', ['lora', choice.name]));
+        searchableModelSelect(select, `Extra LoRA ${i + 1}`), target, warn, el('div', { class: 'row' }, ...strengthRow(choice, strength)), loraHints(choice)), 'loras', ['lora', choice.name]));
     });
     if (choices.extra.length < MAX_EXTRA_LORAS && controls.lora_options.length) {
       const add = el('button', { class: 'ghost', type: 'button', style: 'margin-top:10px;width:100%' },
         choices.extra.length || controls.loras.length ? '+ Add another LoRA' : '+ Add LoRA');
       add.onclick = () => {
+        const addBase = targetFamily(targets[0].node, base);
         const free = name => !choices.extra.some(x => x.name === name) && !Object.values(choices.loras).some(l => l.name === name);
-        const unused = controls.lora_options.find(name => free(name) && (!base || familyOf(name) === base))
+        const unused = controls.lora_options.find(name => free(name) && (!addBase || familyOf(name) === addBase))
           || controls.lora_options.find(free) || controls.lora_options[0];
-        choices.extra.push({ name: unused, strength: defaultStrength(unused) });
+        choices.extra.push({ name: unused, strength: defaultStrength(unused), target: MobileTools.loraTarget(unused, targets) });
         saveControls(); renderSummary(); renderControls();
       };
-      rows.push(tagControl(add, 'models', ['add lora']));
+      rows.push(tagControl(add, 'loras', ['add lora']));
     }
   }
+  const loraNote = !controls.lora_options.length ? 'ComfyUI lists no LoRA files, so there are none to pick.'
+    : !targets.length ? 'LoRAs can’t be added here: the app found no model loader in this workflow to attach them to.' : '';
+  for (const text of [...(controls.lora_notes || []).map(n => `“${n.title}” ${n.text}.${targets.length ? ' Use + Add LoRA instead.' : ''}`), loraNote])
+    if (text && (controls.models.length || controls.samplers.length || loraRows)) rows.push(tagControl(el('p', { class: 'status' }, text), 'loras', ['lora']));
 
-  for (const group of split.lora) rows.push(tagControl(settingsGroup(group, false), 'models', ['lora', group.title]));
+  for (const group of split.lora) rows.push(tagControl(settingsGroup(group, false), 'loras', ['lora', group.title]));
 
   for (const cap of controls.captions) if (Object.keys(cap.values).some(f => f !== 'model' || !cap.options.model)) rows.push(captionSection(cap, save));
   if (controls.size || fitOnly()) rows.push(tagControl(sizeSection(() => { saveControls(); renderSummary(); }), 'size', ['size', 'resolution', 'aspect', 'wallpaper', 'upscale', 'fit', 'cinematic']));
@@ -1161,7 +1206,8 @@ function renderControls() {
   $('controls').replaceChildren(...rows);
   $('controls-toolbar').classList.remove('hide');
   renderControlsTabs({
-    models: controls.models.length || controls.loras.length || split.image.length || split.lora.length || (controls.can_add_lora && controls.lora_options.length),
+    models: controls.models.length || split.image.length,
+    loras: rows.some(row => inSection(row, 'loras')),
     caption: controls.captions.length || split.llm.length,
     size: controls.size || fitOnly() || controls.video,
     video: !!controls.video,
@@ -1713,7 +1759,7 @@ function controlsPayload(c) {
   const fit = fitSize(c);
   const settings = MobileTools.settingsPayload(controls.settings, c.settings);
   return {
-    models, loras, extra_loras: c.extra.map(x => ({ name: x.name, strength: x.strength })), sampling, caption,
+    models, loras, extra_loras: c.extra.map(x => ({ name: x.name, strength: x.strength, ...(x.target ? { target: x.target } : {}) })), sampling, caption,
     ...(Object.keys(settings).length ? { settings } : {}),
     ...(characterSupport && c.characters !== false ? { characters: true } : {}),
     ...(c.skipDetailers && controls.detailers?.length ? { skip_detailers: true } : {}),
