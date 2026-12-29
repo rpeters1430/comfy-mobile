@@ -289,12 +289,52 @@ def _expand(nodes, links, defs, stack):
     return flat, links
 
 
-def convert_ui(data, object_info):
+# LoRA loaders that are often left bypassed on the PC, so the phone can offer to switch them on.
+BYPASSABLE_LORAS = {"LoraLoader", "LoraLoaderModelOnly", "Lora Loader", "Load Lora", "WASPowerLoraLoader",
+                    "Power Lora Loader (rgthree)", "Lora Loader (LoraManager)"}
+PASS_THROUGH = {"MODEL": "model", "CLIP": "clip"}
+
+
+def _pass_through(node):
+    """{output slot: input field} a bypassed LoRA loader passes along, or None when it is more than a plain link in the
+    model chain (settings wired from elsewhere, other outputs in use)."""
+    linked = {i.get("name") for i in node.get("inputs") or [] if i.get("link") is not None}
+    if "model" not in linked or not linked <= set(PASS_THROUGH.values()):
+        return None
+    slots = {str(slot): PASS_THROUGH.get(out.get("type")) for slot, out in enumerate(node.get("outputs") or []) if out.get("links")}
+    return slots if slots and set(slots.values()) <= linked else None
+
+
+def drop_bypassed(graph):
+    """Remove the LoRA loaders still marked as bypassed, wiring their inputs to whatever reads them. In place."""
+    for node_id in [k for k, n in graph.items() if (n.get("_meta") or {}).get("bypassed")]:
+        node = graph.pop(node_id)
+        for other in graph.values():
+            for field, value in other["inputs"].items():
+                if isinstance(value, list) and len(value) == 2 and value[0] == node_id:
+                    other["inputs"][field] = list(node["inputs"][node["_meta"]["bypassed"][str(value[1])]])
+    return graph
+
+
+def convert_ui(data, object_info, bypassed_loras=False):
+    """Convert a UI graph to API format. With `bypassed_loras`, bypassed LoRA loaders stay in the graph marked
+    `_meta.bypassed`; `drop_bypassed` must remove the ones nobody switched on before the graph is used."""
+    if bypassed_loras:
+        try:
+            return _convert(data, object_info, True)
+        except ConversionError:
+            pass  # a bypassed node must never be what stops a workflow from running
+    return _convert(data, object_info, False)
+
+
+def _convert(data, object_info, bypassed_loras):
     if not isinstance(data.get("nodes"), list):
         return copy.deepcopy(data)
     data, _ = bind_prompt(data)
     nodes, links = _flatten(data)
     by_id = {str(n.get("id")): n for n in nodes}
+    kept = {str(n["id"]): slots for n in nodes if bypassed_loras and n.get("mode") == 4 and n.get("type") in BYPASSABLE_LORAS
+            and n["type"] in object_info and (slots := _pass_through(n))}
 
     def resolve(origin, slot, dtype, field):
         # Follow bypassed (mode 4) nodes the way ComfyUI does: pass through the
@@ -311,7 +351,7 @@ def convert_ui(data, object_info):
                         origin, slot = entry[0], entry[1]
                         continue
                 raise ConversionError(f"Reroute node {origin} is unconnected")
-            if source.get("mode", 0) == 0:
+            if source.get("mode", 0) == 0 or origin in kept:
                 return origin, slot
             if source.get("mode") == 2:
                 return None  # ComfyUI drops inputs fed by muted nodes; required ones then fail below
@@ -332,7 +372,7 @@ def convert_ui(data, object_info):
     edges = []
     for node in nodes:
         kind = node.get("type")
-        if node.get("mode", 0) in (2, 4):
+        if node.get("mode", 0) in (2, 4) and str(node.get("id")) not in kept:
             continue
         if kind in VIRTUAL_NODES:
             # Canvas-only nodes must not be used as active graph dependencies.
@@ -419,7 +459,7 @@ def convert_ui(data, object_info):
             if choices is not None:
                 value = inputs[field] = _resolve_choice(value, choices)
                 # A switched-off row of a Power LoRA loader never loads its file, so a deleted one is fine.
-                if value not in choices and inputs.get(f"{field}_enabled") is not False and (choices or not (kind.startswith("Ollama") and field == "model")):
+                if value not in choices and str(node["id"]) not in kept and inputs.get(f"{field}_enabled") is not False and (choices or not (kind.startswith("Ollama") and field == "model")):
                     raise ConversionError(f"{kind}.{field}: saved value {value!r} is not available in ComfyUI")
             if dtype == "INT" and (isinstance(value, bool) or not isinstance(value, int)):
                 raise ConversionError(f"{kind}.{field}: expected integer, got {value!r}")
@@ -435,11 +475,18 @@ def convert_ui(data, object_info):
         # As ComfyUI's own frontend sends it; the phone groups a node's settings under this title.
         if isinstance(node.get("title"), str) and node["title"].strip():
             result[str(node["id"])]["_meta"] = {"title": node["title"].strip()[:120]}
+        if str(node["id"]) in kept:
+            result[str(node["id"])].setdefault("_meta", {})["bypassed"] = kept[str(node["id"])]
     if not result:
         raise ConversionError("No executable nodes")
     # Never submit dangling connections.
     if any(origin not in result for origin in edges):
         raise ConversionError("Link references a skipped or missing node")
+    # A bypassed loader in a branch that is itself switched off feeds nothing, so there is nothing to offer.
+    while unused := [k for k in kept if k in result and not any(
+            isinstance(v, list) and v[0] == k for n in result.values() for v in n["inputs"].values())]:
+        for node_id in unused:
+            del result[node_id]
     return result
 
 

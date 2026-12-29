@@ -16,7 +16,7 @@ if __package__:
     from .adviser_ai import AI, AIError
     from .workflow_validation import inspect_workflow, load_workflow
     from .workflow_sync import WorkflowSync, bounded_get
-    from .workflow_conversion import convert_ui, ConversionError, normalize_object_info
+    from .workflow_conversion import convert_ui, drop_bypassed, ConversionError, normalize_object_info
     from .workflow_controls import ControlError, MAX_EXTRA_LORAS, _options, apply_controls, find_controls, run_details
     from .workflow_jobs import JobError, MAX_UPLOAD, VIDEO_EXT, apply_job, check_view, cover, job_summary, safe_output, UPLOAD_NAME, upload_name, upscale_graph, view_query
     from .job_store import JOB_ID, JobStore
@@ -39,7 +39,7 @@ else:
     from adviser_ai import AI, AIError
     from workflow_validation import inspect_workflow, load_workflow
     from workflow_sync import WorkflowSync, bounded_get
-    from workflow_conversion import convert_ui, ConversionError, normalize_object_info
+    from workflow_conversion import convert_ui, drop_bypassed, ConversionError, normalize_object_info
     from workflow_controls import ControlError, MAX_EXTRA_LORAS, _options, apply_controls, find_controls, run_details
     from workflow_jobs import JobError, MAX_UPLOAD, VIDEO_EXT, apply_job, check_view, cover, job_summary, safe_output, UPLOAD_NAME, upload_name, upscale_graph, view_query
     from job_store import JOB_ID, JobStore
@@ -416,14 +416,15 @@ async def validate_workflow(workflow_id: str, authorization: str | None = Header
     ui = graph if isinstance(graph.get('nodes'), list) else None
     if ui is not None:
         try:
-            graph = convert_ui(ui, info)
+            graph = convert_ui(ui, info, bypassed_loras=True)
         except ConversionError as exc:
             errors = [str(exc)]
             return {'format': 'ui', 'runnable': False, 'errors': errors, 'warnings': [],
                     'hints': workflow_reading.hints(errors)}
     safety_changes = caption_safety.safe_defaults(graph, info, name)
-    check = inspect_workflow(graph, info)
     controls = find_controls(graph, info)
+    drop_bypassed(graph)  # from here on, the graph as it runs when nothing is switched on
+    check = inspect_workflow(graph, info)
     for caption in controls['captions']:
         if caption['node'] in safety_changes:
             caption['safety'] = safety_changes[caption['node']]
@@ -503,6 +504,9 @@ class LoraChoice(BaseModel):
     name: str = Field(max_length=300)
     strength: float
 
+class ExtraLora(LoraChoice):
+    target: str | None = Field(default=None, max_length=100)  # the model loader's node; needed when there are several
+
 class FitChoice(BaseModel):
     # Either an exact screen size, or an aspect to center-crop to (see workflow_controls._apply_fit).
     width: int | None = None
@@ -527,7 +531,7 @@ class Job(BaseModel):
     seed: int | None = Field(default=None,ge=0,le=18446744073709551615)
     models: dict[str,str] = Field(default_factory=dict,max_length=8)
     loras: dict[str,LoraChoice] = Field(default_factory=dict,max_length=40)
-    extra_loras: list[LoraChoice] = Field(default_factory=list,max_length=MAX_EXTRA_LORAS)
+    extra_loras: list[ExtraLora] = Field(default_factory=list,max_length=MAX_EXTRA_LORAS)
     sampling: dict[str,dict[str,str|float]] = Field(default_factory=dict,max_length=8)
     size: dict[str,int] | None = None
     caption: dict[str,dict[str,bool|str]] = Field(default_factory=dict,max_length=4)
@@ -548,7 +552,7 @@ async def prepare_job(job: Job):
     info = await get_object_info()
     if isinstance(graph.get('nodes'), list):
         try:
-            graph = convert_ui(graph, info)
+            graph = convert_ui(graph, info, bypassed_loras=True)
         except ConversionError as exc:
             raise HTTPException(400, {'message': 'Conversion unsupported', 'errors': [str(exc)]}) from exc
     caption_safety.safe_defaults(graph, info, name)  # same starting point the phone was shown; job.caption overrides it
@@ -560,6 +564,7 @@ async def prepare_job(job: Job):
         apply_controls(graph,info,job.models,{k:v.model_dump() for k,v in job.loras.items()},[v.model_dump() for v in job.extra_loras],job.sampling,job.size,job.caption,
                        job.fit.model_dump(exclude_none=True) if job.fit else None, job.skip_detailers, job.video, negative_prompt=job.negative_prompt,
                        settings=job.settings)
+        drop_bypassed(graph)
         applied=apply_job(graph,job.prompt,job.images,job.seed)
         if job.characters and not characters.add_tagger(graph, info):
             raise JobError(characters.support(graph, info)['reason'])
@@ -960,7 +965,7 @@ async def apply_adviser_review(review_id: str, body: ApplySettingsRequest, autho
     by_id={p['id']:p for p in row['proposals']}
     if len(set(body.selected))!=len(body.selected) or any(key not in by_id for key in body.selected):
         raise HTTPException(400,'Unknown or duplicate proposal')
-    values=job.model_dump(exclude={'adviser_token','adviser_index'})
+    values=job.model_dump(exclude={'adviser_token','adviser_index'},exclude_none=True)
     chosen=[by_id[key] for key in body.selected]
     for proposal in chosen:
         for change in proposal['changes']:
@@ -1402,7 +1407,7 @@ async def validate_preset(preset_id: str, authorization: str | None = Header(def
         job = Job(**preset['job'])
         graph, name = load_named_workflow(job.workflow_id)
         info = await get_object_info(force_refresh=True)
-        if isinstance(graph.get('nodes'), list): graph = convert_ui(graph, info)
+        if isinstance(graph.get('nodes'), list): graph = convert_ui(graph, info, bypassed_loras=True)
         caption_safety.safe_defaults(graph, info, name)
         check = inspect_workflow(graph, info)
         if not check['runnable']: return {'valid': False, 'errors': check['errors']}

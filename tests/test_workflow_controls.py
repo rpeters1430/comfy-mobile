@@ -91,12 +91,22 @@ class ControlTests(unittest.TestCase):
             with self.subTest(models=models, loras=loras, extra=len(extra)), self.assertRaises(ControlError):
                 apply_controls(self.graph(), INFO, models, loras, extra)
 
-    def test_no_extra_loras_with_two_model_loaders(self):
+    def test_extra_loras_with_two_model_loaders_need_a_target(self):
         graph = self.graph()
-        graph["9"] = {"class_type": "UNETLoader", "inputs": {"unet_name": "Flux\\klein.safetensors"}}
-        self.assertFalse(find_controls(graph, INFO)["can_add_lora"])
-        with self.assertRaises(ControlError):
-            apply_controls(graph, INFO, {}, {}, [{"name": LORAS[1], "strength": 1}])
+        graph["9"] = {"class_type": "UNETLoader", "inputs": {"unet_name": "Flux\\klein.safetensors"}, "_meta": {"title": "Low noise"}}
+        self.assertTrue(find_controls(graph, INFO)["can_add_lora"])  # the second loader feeds nothing
+        graph["10"] = {"class_type": "KSampler", "inputs": {"model": ["9", 0]}}
+        found = find_controls(graph, INFO)
+        self.assertFalse(found["can_add_lora"])
+        self.assertEqual([("1", "CheckpointLoaderSimple"), ("9", "Low noise")], [(t["node"], t["title"]) for t in found["lora_targets"]])
+        for target in ({}, {"target": None}, {"target": "4"}):
+            with self.assertRaises(ControlError):
+                apply_controls(graph, INFO, {}, {}, [{"name": LORAS[1], "strength": 1, **target}])
+        apply_controls(graph, INFO, {}, {}, [{"name": LORAS[1], "strength": 1, "target": "9"},
+                                             {"name": LORAS[2], "strength": 1, "target": "1"},
+                                             {"name": LORAS[2], "strength": 0.5, "target": "9"}])
+        self.assertEqual([["9", 0], ["2", 0], ["mobile_lora_1", 0]], [graph[f"mobile_lora_{i}"]["inputs"]["model"] for i in (1, 2, 3)])
+        self.assertEqual((["mobile_lora_3", 0], ["mobile_lora_2", 0]), (graph["10"]["inputs"]["model"], graph["3"]["inputs"]["model"]))
 
 
     def test_finds_samplers_and_size(self):

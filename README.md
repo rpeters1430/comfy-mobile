@@ -36,6 +36,7 @@ If the phone still shows an older version, reload the tab and check that the upd
 
 ## Unreleased
 
+- **LoRAs are easier to find:** they have their own **LoRAs** tab under Models & settings. LoRA loaders that are bypassed in ComfyUI are listed switched off and can be used without editing the workflow. **+ Add LoRA** also works in workflows with two model loaders (Wan high/low noise), asking which model each LoRA is for, and with model loaders the app can't read a dropdown from. **Show all LoRAs** lists files made for other model families. LoRA nodes that are empty or name missing files say so.
 - **Model and LoRA pickers for WAS Node Suite v3:** its checkpoint, diffusion model and LoRA dropdowns use a newer ComfyUI input type the app didn't recognise, so none of them showed up. They now appear like any other. Each filled row of a Power LoRA Loader (WAS or rgthree) and each LoRA Manager entry, including ones switched off, is its own LoRA picker with on/off and strength.
 - LoRA Manager's checkpoint and UNet loaders (which save a randomize/fixed value) are read correctly.
 - When no image model picker can be offered, the phone names the node that loads the model, and "How the app reads this workflow" lists its inputs.

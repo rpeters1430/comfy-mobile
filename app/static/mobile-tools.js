@@ -243,7 +243,7 @@
     const keys = {};
     const short = name => String(name).split(/[\\/]/).pop().replace(/\.(safetensors|ckpt|pt|pth|bin)$/i, '');
     for (const m of controls?.models || []) keys[`model:${m.node}`] = m.field === 'unet_name' ? 'Diffusion model picker' : 'Checkpoint picker';
-    for (const l of controls?.loras || []) keys[`lora:${l.node}`] = `LoRA ${short(l.value)}`;
+    for (const l of controls?.loras || []) keys[`lora:${l.node}`] = l.value === 'None' ? 'LoRA loader' : `LoRA ${short(l.value)}`;
     for (const smp of controls?.samplers || []) for (const f of Object.keys(smp.values)) keys[`sampler:${smp.node}:${f}`] = `Sampler ${fieldLabel(f).toLowerCase()}`;
     for (const cap of controls?.captions || []) for (const f of Object.keys(cap.values)) keys[`caption:${cap.node}:${f}`] = `Caption: ${fieldLabel(f)}`;
     for (const g of controls?.settings || []) for (const f of g.fields) {
@@ -254,7 +254,7 @@
     if (controls?.size) keys.size = 'Image size';
     if (controls?.video) keys.video = 'Video length and size';
     if (controls?.negative_prompt) keys.negative = 'Negative prompt';
-    if (controls?.can_add_lora) keys.extra_loras = 'Extra LoRAs';
+    if (controls?.can_add_lora || controls?.lora_targets?.length) keys.extra_loras = 'Extra LoRAs';
     return keys;
   }
   // What appeared and disappeared since the phone last opened this workflow; null the first time.
@@ -315,6 +315,17 @@
     }
     return out;
   }
+  // Which model loader an added LoRA is for. Wan has a high and a low noise model, and its LoRAs come in matching pairs.
+  function loraTarget(name, targets, current) {
+    const noise = text => {
+      const words = String(text || '').toLowerCase().split(/[^a-z]+/).filter(w => /^(high|low)(noise|lighting)?$/.test(w)).map(w => w.startsWith('high') ? 'high' : 'low');
+      return new Set(words).size === 1 ? words[0] : '';
+    };
+    const wanted = noise(name);
+    const match = wanted && targets.filter(t => (noise(t.value) || noise(t.title)) === wanted);
+    if (match?.length === 1) return match[0].node;
+    return targets.some(t => t.node === current) ? current : targets[0]?.node;
+  }
   function matchesControlQuery(text, query) {
     const q = String(query || '').trim().toLowerCase();
     if (!q) return true;
@@ -323,7 +334,7 @@
   }
   const api = { nasJob, mergeHistory, captionText, withVisionFixes, visionBaseSampler, presetJob, preferredWorkflows, photoDetails, modelGroups, choicesFromJob,
     hasWildcards, expandPrompt, sseEvents, galleryMatches, fieldLabel, isStandaloneSwitch, settingLabel, settingFits, restoreSettings, settingsPayload,
-    controlKeys, controlChanges, qualitySampling, qualityLevel, matchesControlQuery, splitSettings };
+    controlKeys, controlChanges, qualitySampling, qualityLevel, matchesControlQuery, splitSettings, loraTarget };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MobileTools = api;
 })(globalThis);

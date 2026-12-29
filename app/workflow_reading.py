@@ -100,6 +100,11 @@ def describe(ui, graph, controls, object_info, extras=None):
     if source:
         lines.append(_line("Image model", f"Loaded by '{source['title']}' ({source['class']}), which has no model dropdown the app "
                            f"can read. Its inputs: {', '.join(source['fields']) or 'none'}.", "warn"))
+    off = [x.get("title") or _title(graph, x["node"]) for x in controls.get("loras") or [] if x.get("bypassed")]
+    if off:
+        lines.append(_line("LoRAs", f"Bypassed in ComfyUI, can be switched on here: {', '.join(dict.fromkeys(off))}."))
+    lines += [_line("LoRAs", f"'{n['title']}' {n['text']}.", "warn" if "can't" in n["text"] else "info")
+              for n in controls.get("lora_notes") or []]
     hidden = [k for k, n in graph.items() if marker_role((n.get("_meta") or {}).get("title")) == "hide"]
     settings = controls.get("settings") or []
     text = f"{len(settings)} other node{'s' if len(settings) != 1 else ''} with settings you can change"

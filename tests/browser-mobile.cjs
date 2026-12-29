@@ -181,7 +181,36 @@ const output = {status:'success',completed:true,errors:[],outputs:[{node:'9',kin
   await page.getByLabel('LoRA',{exact:true}).nth(1).selectOption('SDXL/detail.safetensors');
   assert.deepEqual(Object.keys(await page.evaluate(()=>controlsPayload(choices).loras)),['2@lora_3']);
   assert.equal(await page.evaluate(()=>choices.loras['2@lora_3'].on),true);
-  await page.evaluate(() => { controls = savedControls0; choices = savedChoices0; controlsFilter = 'essential'; saveControls(); renderControls(); });
+  // Two model loaders, a bypassed empty loader and an empty Power Lora Loader: each is visible and usable.
+  await page.evaluate(() => {
+    const files = ['Wan/move_high_noise.safetensors','Wan/move_low_noise.safetensors','SDXL/style.safetensors'];
+    const model = (node,title,value) => ({node,title,field:'unet_name',value,options:[value]});
+    controls = {...controls, lora_options: files, can_add_lora: false, families: {'Wan/h.safetensors':'Wan','Wan/l.safetensors':'Wan',[files[0]]:'Wan',[files[1]]:'Wan',[files[2]]:'SDXL'},
+      models: [model('1','High','Wan/h.safetensors'), model('2','Low','Wan/l.safetensors')],
+      lora_targets: [{node:'1',title:'High',value:'Wan/h.safetensors'},{node:'2',title:'Low',value:'Wan/l.safetensors'}],
+      lora_notes: [{title:'My power loader',text:'has no LoRAs in it yet'}],
+      loras: [{node:'5',title:'Optional LoRA',value:'None',strength:0,on:false,bypassed:true}]};
+    choices = {...choices, extra: [], models: {'1':'Wan/h.safetensors','2':'Wan/l.safetensors'}, loras: {'5':{name:'None',strength:0,on:false}}};
+    renderControls();
+  });
+  await page.getByRole('button',{name:'LoRAs',exact:true}).click();
+  assert.equal(await page.getByLabel('Image model (diffusion) · High',{exact:true}).isVisible(),false);
+  assert.match(await page.locator('#controls').textContent(), /My power loader.* has no LoRAs in it yet/);
+  assert.doesNotMatch(await page.locator('#controls').textContent(), /null|undefined/);
+  assert.deepEqual(await page.evaluate(()=>controlsPayload(choices).loras),{});
+  await page.getByRole('button',{name:'+ Add another LoRA'}).click();
+  const extra = page.getByLabel('Extra LoRA 1',{exact:true});
+  await extra.selectOption('Wan/move_low_noise.safetensors');
+  assert.deepEqual(await page.evaluate(()=>controlsPayload(choices).extra_loras),[{name:'Wan/move_low_noise.safetensors',strength:1,target:'2'}]);
+  await page.getByLabel('Model for extra LoRA 1',{exact:true}).selectOption('1');
+  assert.equal(await page.evaluate(()=>choices.extra[0].target),'1');
+  assert.equal(await extra.locator('option[value="SDXL/style.safetensors"]').count(),0);
+  await page.getByLabel('Show all LoRAs (1 made for other models)').check();
+  assert.equal(await extra.locator('option[value="SDXL/style.safetensors"]').count(),1);
+  await page.getByLabel('LoRA · Optional LoRA',{exact:true}).selectOption('Wan/move_high_noise.safetensors');
+  assert.deepEqual(await page.evaluate(()=>controlsPayload(choices).loras),{'5':{name:'Wan/move_high_noise.safetensors',strength:1}});
+  if (process.env.SHOT) await page.locator('#controls-box').screenshot({path:process.env.SHOT.replace('.png','-targets.png')});
+  await page.evaluate(() => { showAllLoras = false; controls = savedControls0; choices = savedChoices0; controlsFilter = 'essential'; saveControls(); renderControls(); });
   console.log('PASS model pickers on custom nodes');
   controls.settings = [];
   await page.evaluate(() => { controls.settings = []; renderControls(); });
